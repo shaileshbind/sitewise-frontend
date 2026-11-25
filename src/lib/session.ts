@@ -9,7 +9,9 @@ import { env } from './env'
  * and the browser never sends it to the backend: this app's server forwards it as `Authorization: JWT <token>`.
  */
 
-const COOKIE = 'rag_admin_session'
+// In production the __Host- prefix makes the browser refuse the cookie unless it is Secure, host-only and path=/,
+// so a sibling subdomain can't set or overwrite it. Plain http on localhost can't use the prefix.
+const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-rag_admin_session' : 'rag_admin_session'
 
 export async function getSessionToken(): Promise<string | null> {
   return (await cookies()).get(COOKIE)?.value ?? null

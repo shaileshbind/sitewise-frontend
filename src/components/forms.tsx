@@ -6,6 +6,7 @@ import { useActionState } from 'react'
 import type { ActionState, PlaygroundState } from '@/app/(dashboard)/actions'
 
 import { SecretOnce, SubmitButton, submitKeepingValues } from './client'
+import { ExternalLink } from './ui'
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>
 
@@ -195,9 +196,7 @@ export function PlaygroundForm({ action }: { action: (prev: PlaygroundState, fd:
                   {r.citations.map((c) => (
                     <li key={c.id}>
                       <strong>[{c.id}]</strong> {c.title ?? c.url} —{' '}
-                      <a href={c.url} target="_blank" rel="noopener noreferrer nofollow" className="ext">
-                        {c.url}
-                      </a>
+                      <ExternalLink href={c.url} />
                       <div className="muted small-text">{c.snippet}</div>
                     </li>
                   ))}

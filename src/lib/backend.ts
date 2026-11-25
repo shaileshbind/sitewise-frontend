@@ -31,12 +31,19 @@ export class BackendError extends Error {
   }
 }
 
-type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; token?: string | null; body?: unknown }
+type RequestOptions = {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+  token?: string | null
+  body?: unknown
+  /** The visitor's IP, for the backend's per-IP sign-in limit. */
+  forwardedFor?: string | null
+}
 
 export async function backendFetch<S extends z.ZodType>(path: string, schema: S, opts: RequestOptions = {}): Promise<z.infer<S>> {
   const headers: Record<string, string> = { accept: 'application/json' }
   if (opts.token) headers.authorization = `JWT ${opts.token}`
   if (opts.body !== undefined) headers['content-type'] = 'application/json'
+  if (opts.forwardedFor) headers['x-forwarded-for'] = opts.forwardedFor
 
   let res: Response
   try {

@@ -8,6 +8,8 @@ const schema = z.object({
     .string()
     .url()
     .transform((v) => v.replace(/\/+$/, '')),
+  // Proxies in front of the dashboard that append to X-Forwarded-For. 0 = don't read the header.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 })
 
 let cached: z.infer<typeof schema> | undefined
@@ -15,7 +17,7 @@ let cached: z.infer<typeof schema> | undefined
 /** Server-only configuration, validated on first use. Reports variable names, never values. */
 export function env(): z.infer<typeof schema> {
   if (cached) return cached
-  const result = schema.safeParse({ NODE_ENV: process.env.NODE_ENV, BACKEND_URL: process.env.BACKEND_URL })
+  const result = schema.safeParse({ NODE_ENV: process.env.NODE_ENV, BACKEND_URL: process.env.BACKEND_URL, TRUST_PROXY_HOPS: process.env.TRUST_PROXY_HOPS || undefined })
   if (!result.success) {
     throw new Error(`Invalid environment: ${result.error.issues.map((i) => i.path.join('.')).join(', ')}`)
   }

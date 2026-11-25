@@ -68,6 +68,21 @@ test.describe('a client from creation to deletion', () => {
     await expect(row.getByText('revoked')).toBeVisible()
   })
 
+  test('keys: rotating shows the replacement once and keeps the old key for the overlap', async ({ page }) => {
+    await signIn(page)
+    await page.goto(`${clientPath}/security`)
+    const rotate = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Rotate a key' }) })
+    const keyId = await rotate.locator('option', { hasText: 'Initial secret key' }).getAttribute('value')
+    await rotate.getByLabel('Key', { exact: true }).selectOption(keyId!)
+    await rotate.getByLabel('Old key keeps working for (hours)').fill('2')
+    await rotate.getByRole('button', { name: 'Rotate key' }).click()
+    await expect(page.locator('.secret-value')).toHaveText(/^rag_sk_/)
+    await expect(page.getByRole('status').filter({ hasText: 'The old key keeps working for 2 hours.' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('row').filter({ hasText: 'expiring' })).toHaveCount(1)
+    await expect(page.locator('.secret-value')).toHaveCount(0)
+  })
+
   test('origins: rejects a path or wildcard, accepts exact origins', async ({ page }) => {
     await signIn(page)
     await page.goto(`${clientPath}/security`)

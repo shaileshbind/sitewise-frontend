@@ -158,8 +158,11 @@ export async function createCredentialAction(id: string, _prev: ActionState, fd:
   )
 }
 
-export async function rotateCredentialAction(id: string, credentialId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success || !numericId.safeParse(credentialId).success) return { error: 'Invalid key.' }
+/** The key comes from the form, so one form outside the key table survives the table's refresh with the new secret. */
+export async function rotateCredentialAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const credentialId = field(fd, 'credentialId')
+  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!numericId.safeParse(credentialId).success) return { error: 'Choose the key to rotate.' }
   const parsed = optionalNumber(0, 168).safeParse(field(fd, 'overlapHours'))
   if (!parsed.success) return invalid(parsed.error)
   return run(

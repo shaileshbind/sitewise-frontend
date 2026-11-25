@@ -16,6 +16,7 @@ export default async function SecurityPage({ params }: { params: Promise<{ proje
   }
   const { client, credentials } = data
   const live = credentials.filter((c) => c.status === 'active' || c.status === 'expiring')
+  const active = credentials.filter((c) => c.status === 'active')
 
   return (
     <>
@@ -64,19 +65,11 @@ export default async function SecurityPage({ params }: { params: Promise<{ proje
                   </td>
                   <td>
                     {c.status === 'active' ? (
-                      <div className="row">
-                        <details>
-                          <summary className="small-text">Rotate</summary>
-                          <ActionForm action={rotateCredentialAction.bind(null, projectId, c.id)} submitLabel="Rotate key" pendingLabel="Rotating…">
-                            <Field label="Old key keeps working for (hours)" name="overlapHours" type="number" defaultValue={24} min={0} max={168} help="0 = revoke the old key immediately" />
-                          </ActionForm>
-                        </details>
-                        <form action={revokeCredentialAction.bind(null, projectId, c.id)}>
-                          <SubmitButton className="secondary small" confirm="Revoke this key? Requests using it are refused immediately.">
-                            Revoke
-                          </SubmitButton>
-                        </form>
-                      </div>
+                      <form action={revokeCredentialAction.bind(null, projectId, c.id)}>
+                        <SubmitButton className="secondary small" confirm="Revoke this key? Requests using it are refused immediately.">
+                          Revoke
+                        </SubmitButton>
+                      </form>
                     ) : c.status === 'expiring' ? (
                       <form action={revokeCredentialAction.bind(null, projectId, c.id)}>
                         <SubmitButton className="secondary small" confirm="End the overlap now and revoke this key?">
@@ -92,6 +85,22 @@ export default async function SecurityPage({ params }: { params: Promise<{ proje
         )}
         <p className="small-text muted">{live.length} usable key(s).</p>
       </Card>
+
+      {active.length ? (
+        // Outside the table on purpose: the table refreshes after a rotation, and this form must stay to show the new key.
+        <Card title="Rotate a key">
+          <ActionForm action={rotateCredentialAction.bind(null, projectId)} submitLabel="Rotate key" pendingLabel="Rotating…">
+            <div className="form-grid">
+              <Select
+                label="Key"
+                name="credentialId"
+                options={active.map((c) => [c.id, `rag_${c.kind === 'secret' ? 'sk' : 'pk'}_${c.lookupPrefix}_… (${c.kind}${c.label ? `, ${c.label}` : ''})`])}
+              />
+              <Field label="Old key keeps working for (hours)" name="overlapHours" type="number" defaultValue={24} min={0} max={168} help="0 = revoke the old key immediately" />
+            </div>
+          </ActionForm>
+        </Card>
+      ) : null}
 
       {client.status !== 'pending_deletion' ? (
         <Card title="Create a key">

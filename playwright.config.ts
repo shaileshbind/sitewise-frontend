@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * Browser tests for the admin dashboard. They run against a dashboard and backend that are already up (with the
- * worker), and sign in with an admin account taken from the environment, never from the repository:
+ * Browser tests for the admin dashboard. They run against a dashboard and backend that are already up (the worker
+ * isn't needed), and sign in with an admin account taken from the environment, never from the repository:
  *
  *   E2E_ADMIN_EMAIL=… E2E_ADMIN_PASSWORD=… [E2E_BASE_URL=http://localhost:3001] npm run test:e2e
  */

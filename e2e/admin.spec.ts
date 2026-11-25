@@ -1,0 +1,146 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/**
+ * The main admin flows through a real browser: sign-in, creating a client (secret shown once), keys, origins,
+ * settings, status, the playground and deletion. Each run creates its own client and deletes it at the end.
+ */
+
+const email = process.env.E2E_ADMIN_EMAIL
+const password = process.env.E2E_ADMIN_PASSWORD
+
+test.skip(!email || !password, 'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the browser tests.')
+
+async function signIn(page: Page) {
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(email!)
+  await page.getByLabel('Password').fill(password!)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+}
+
+const acceptDialogs = (page: Page) => page.on('dialog', (d) => void d.accept())
+
+test.describe.configure({ mode: 'serial' })
+
+test('sign-in refuses a wrong password and protects every page', async ({ page }) => {
+  await page.goto('/clients')
+  await expect(page).toHaveURL(/\/login/)
+  await page.getByLabel('Email').fill(email!)
+  await page.getByLabel('Password').fill(`${password}-wrong`)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+  await expect(page).toHaveURL(/\/login/)
+})
+
+test.describe('a client from creation to deletion', () => {
+  const stamp = Date.now()
+  const name = `E2E client ${stamp}`
+  let clientPath = ''
+
+  test('create: the secret key is shown once', async ({ page }) => {
+    await signIn(page)
+    await page.goto('/clients/new')
+    await page.getByLabel('Name', { exact: true }).fill(name)
+    await page.getByLabel('Website URL').fill(`https://example.com/e2e-${stamp}/`)
+    await page.getByRole('button', { name: 'Create client' }).click()
+    const secret = page.locator('.secret-value')
+    await expect(secret).toHaveText(/^rag_sk_[A-Za-z0-9]{12}_[A-Za-z0-9_-]{43}$/)
+    await page.getByRole('link', { name: 'Open the client →' }).click()
+    await expect(page.getByRole('heading', { name })).toBeVisible()
+    clientPath = new URL(page.url()).pathname
+
+    // Gone after a reload: it was never stored anywhere but the action's response.
+    await page.goto('/clients/new')
+    await expect(page.locator('.secret-value')).toHaveCount(0)
+  })
+
+  test('keys: create a publishable key, then revoke it', async ({ page }) => {
+    await signIn(page)
+    acceptDialogs(page)
+    await page.goto(`${clientPath}/security`)
+    await page.getByLabel('Kind').selectOption('publishable')
+    await page.getByLabel('Label (optional)').fill('e2e widget')
+    await page.getByRole('button', { name: 'Create key' }).click()
+    await expect(page.locator('.secret-value')).toHaveText(/^rag_pk_/)
+    const row = page.getByRole('row').filter({ hasText: 'e2e widget' })
+    await expect(row.getByText('active')).toBeVisible()
+    await row.getByRole('button', { name: 'Revoke' }).click()
+    await expect(row.getByText('revoked')).toBeVisible()
+  })
+
+  test('origins: rejects a path or wildcard, accepts exact origins', async ({ page }) => {
+    await signIn(page)
+    await page.goto(`${clientPath}/security`)
+    const origins = page.getByLabel('Origins')
+    await origins.fill('https://*.example.com')
+    await page.getByRole('button', { name: 'Save origins' }).click()
+    await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+    await origins.fill('https://www.example.com\nhttps://shop.example.com')
+    await page.getByRole('button', { name: 'Save origins' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Saved 2 origin(s).' })).toBeVisible()
+  })
+
+  test('settings: save, deactivate and activate', async ({ page }) => {
+    await signIn(page)
+    acceptDialogs(page)
+    await page.goto(`${clientPath}/settings`)
+    await page.getByLabel('Monthly searches').fill('250')
+    await page.getByLabel('Extra instructions (optional)').fill('Answer in a friendly tone.')
+    await page.getByRole('button', { name: 'Save settings' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByLabel('Monthly searches')).toHaveValue('250')
+
+    await page.getByRole('button', { name: 'Deactivate' }).click()
+    await expect(page.getByRole('button', { name: 'Activate' })).toBeVisible()
+    await page.getByRole('button', { name: 'Activate' }).click()
+    await expect(page.getByRole('button', { name: 'Deactivate' })).toBeVisible()
+  })
+
+  test('delete: needs the exact name, then offers a restore', async ({ page }) => {
+    await signIn(page)
+    await page.goto(`${clientPath}/settings`)
+    await page.getByLabel(`Type "${name}" to confirm`).fill('wrong name')
+    await page.getByRole('button', { name: 'Delete client' }).click()
+    await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Deactivate' })).toBeVisible()
+
+    await page.getByLabel(`Type "${name}" to confirm`).fill(name)
+    await page.getByLabel('Grace period (days)').fill('0')
+    await page.getByRole('button', { name: 'Delete client' }).click()
+    await expect(page.getByRole('button', { name: 'Restore client' })).toBeVisible()
+  })
+})
+
+test('navigation: lists, documents and chunks of a seeded client', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Clients' }).click()
+  await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible()
+  const first = page.getByRole('table', { name: 'Clients' }).locator('tbody tr a').first()
+  test.skip((await first.count()) === 0, 'No clients to browse.')
+  await first.click()
+  await page.getByRole('link', { name: 'Documents' }).click()
+  await expect(page.getByRole('heading', { name: /^Documents \(\d+\)$/ })).toBeVisible()
+  const doc = page.locator('table tbody tr a').first()
+  if ((await doc.count()) > 0) {
+    await doc.click()
+    await expect(page.getByRole('heading', { name: /^Stored chunks \(\d+\)$/ })).toBeVisible()
+  }
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Audit log' }).click()
+  await expect(page.getByRole('table', { name: 'Audit log' })).toBeVisible()
+})
+
+test('playground: an answer with sources, or a clear error when the AI quota is spent', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/clients?q=Northwind')
+  const link = page.getByRole('link', { name: 'Northwind Outdoor (demo)' })
+  test.skip((await link.count()) === 0, 'Run `npm run seed:demo` in backend/ first.')
+  await link.click()
+  await page.getByRole('link', { name: 'Playground' }).click()
+  await page.getByLabel('Question').fill('What is the return policy?')
+  await page.getByRole('button', { name: 'Ask' }).click()
+  const answer = page.getByRole('heading', { name: 'Answer' })
+  const error = page.getByRole('main').getByRole('alert')
+  await expect(answer.or(error)).toBeVisible({ timeout: 45_000 })
+  if (await answer.isVisible()) await expect(page.getByRole('heading', { name: 'Retrieved chunks' })).toBeVisible()
+})

@@ -2,13 +2,27 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 /** Small interactive pieces. Nothing here ever handles a token or the backend URL. */
 
-export function SubmitButton({ children, pendingLabel, className, confirm }: { children: React.ReactNode; pendingLabel?: string; className?: string; confirm?: string }) {
-  const { pending } = useFormStatus()
+export function SubmitButton({
+  children,
+  pendingLabel,
+  className,
+  confirm,
+  pending: pendingProp,
+}: {
+  children: React.ReactNode
+  pendingLabel?: string
+  className?: string
+  confirm?: string
+  /** For forms submitted through submitKeepingValues, which useFormStatus doesn't see. */
+  pending?: boolean
+}) {
+  const status = useFormStatus()
+  const pending = pendingProp ?? status.pending
   return (
     <button
       type="submit"
@@ -22,6 +36,19 @@ export function SubmitButton({ children, pendingLabel, className, confirm }: { c
       {pending ? (pendingLabel ?? 'Working…') : children}
     </button>
   )
+}
+
+/**
+ * React resets a form's fields once its action finishes, which throws away what the admin typed when the action
+ * reports an error. Forms that use this submit through a transition instead; their action attribute stays as the
+ * no-JavaScript fallback.
+ */
+export function submitKeepingValues(dispatch: (fd: FormData) => void) {
+  return (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter)
+    startTransition(() => dispatch(fd))
+  }
 }
 
 export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {

@@ -5,7 +5,7 @@ import { useActionState } from 'react'
 
 import type { ActionState, PlaygroundState } from '@/app/(dashboard)/actions'
 
-import { SecretOnce, SubmitButton } from './client'
+import { SecretOnce, SubmitButton, submitKeepingValues } from './client'
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>
 
@@ -32,9 +32,9 @@ export function ActionForm({
   className?: string
   successExtra?: (s: ActionState) => React.ReactNode
 }) {
-  const [state, formAction] = useActionState(action, {})
+  const [state, formAction, pending] = useActionState(action, {})
   return (
-    <form action={formAction} className={className} noValidate>
+    <form action={formAction} onSubmit={submitKeepingValues(formAction)} className={className} noValidate>
       {state.error ? (
         <p className="alert" role="alert">
           {state.error}
@@ -48,7 +48,7 @@ export function ActionForm({
       ) : null}
       {state.ok && successExtra ? successExtra(state) : null}
       {children}
-      <SubmitButton className={danger ? 'danger' : undefined} pendingLabel={pendingLabel} confirm={confirm}>
+      <SubmitButton className={danger ? 'danger' : undefined} pendingLabel={pendingLabel} confirm={confirm} pending={pending}>
         {submitLabel}
       </SubmitButton>
     </form>
@@ -163,13 +163,15 @@ export function PlaygroundForm({ action }: { action: (prev: PlaygroundState, fd:
   const r = state.result
   return (
     <>
-      <form action={formAction} className="card">
+      <form action={formAction} onSubmit={submitKeepingValues(formAction)} className="card">
         <div className="field">
           <label htmlFor="q">Question</label>
           <textarea id="q" name="query" rows={2} maxLength={500} defaultValue={state.query} placeholder="Ask what a visitor of this site would ask" />
         </div>
         <div className="row">
-          <SubmitButton pendingLabel="Searching…">Ask</SubmitButton>
+          <SubmitButton pendingLabel="Searching…" pending={pending}>
+            Ask
+          </SubmitButton>
           <span className="muted small-text">Uses one answer request from the AI budget when relevant content is found.</span>
         </div>
       </form>

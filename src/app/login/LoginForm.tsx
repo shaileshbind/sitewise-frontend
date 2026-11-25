@@ -2,6 +2,8 @@
 
 import { useActionState } from 'react'
 
+import { submitKeepingValues } from '@/components/client'
+
 import { login, type LoginState } from '../actions'
 
 const initial: LoginState = { error: null }
@@ -9,7 +11,7 @@ const initial: LoginState = { error: null }
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, initial)
   return (
-    <form action={action} noValidate>
+    <form action={action} onSubmit={submitKeepingValues(action)} noValidate>
       {state.error ? (
         <p className="alert" role="alert">
           {state.error}

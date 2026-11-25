@@ -1,0 +1,258 @@
+import { z } from 'zod'
+
+/**
+ * Shapes of the backend admin API responses this app uses. Unknown fields are dropped; a response that doesn't
+ * match fails loudly instead of rendering half-understood data.
+ */
+
+const iso = z.string()
+const nullableIso = z.string().nullable()
+
+export const clientSchema = z.object({
+  projectId: z.string(),
+  name: z.string(),
+  contactName: z.string().nullable(),
+  contactEmail: z.string().nullable(),
+  websiteUrl: z.string(),
+  websiteHost: z.string(),
+  includeSubdomains: z.boolean(),
+  status: z.enum(['active', 'inactive', 'pending_deletion']),
+  allowedOrigins: z.array(z.string()),
+  aiConfig: z.object({
+    provider: z.string().optional(),
+    chatModel: z.string().optional(),
+    temperature: z.number().optional(),
+    maxAnswerTokens: z.number().optional(),
+    extraInstructions: z.string().optional(),
+  }),
+  indexingConfig: z.object({
+    maxPages: z.number().optional(),
+    maxDepth: z.number().optional(),
+    missThreshold: z.number().optional(),
+    recrawlIntervalHours: z.number().optional(),
+    textSearchConfig: z.string().optional(),
+  }),
+  retrievalConfig: z.object({ similarityThreshold: z.number().optional(), topK: z.number().optional(), perDocumentLimit: z.number().optional() }),
+  quotaMonthlyRequests: z.number().nullable(),
+  quotaMonthlyTokens: z.number().nullable(),
+  quotaSoftPct: z.number(),
+  storeAnswers: z.boolean(),
+  activeEmbeddingSpace: z.number(),
+  reembedTargetSpace: z.number().nullable(),
+  logRetentionDays: z.number(),
+  deletedAt: nullableIso,
+  hardDeleteAfter: nullableIso,
+  createdAt: iso,
+  updatedAt: iso,
+})
+export type Client = z.infer<typeof clientSchema>
+
+export const credentialSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['secret', 'publishable']),
+  lookupPrefix: z.string(),
+  scopes: z.array(z.string()),
+  label: z.string().nullable(),
+  expiresAt: nullableIso,
+  lastUsedAt: nullableIso,
+  revokedAt: nullableIso,
+  overlapUntil: nullableIso,
+  createdAt: iso,
+  status: z.enum(['active', 'expiring', 'expired', 'revoked']),
+})
+export type Credential = z.infer<typeof credentialSchema>
+
+export const crawlSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  state: z.enum(['queued', 'running', 'paused', 'cancelled', 'completed', 'failed']),
+  seedUrl: z.string(),
+  maxPages: z.number(),
+  robotsStatus: z.number().nullable(),
+  frontierTruncated: z.boolean(),
+  total: z.number(),
+  processed: z.number(),
+  unchanged: z.number(),
+  failed: z.number(),
+  skipped: z.number(),
+  startedAt: nullableIso,
+  finishedAt: nullableIso,
+  error: z.string().nullable(),
+  createdBy: z.string(),
+  createdAt: iso,
+})
+export type Crawl = z.infer<typeof crawlSchema>
+
+export const frontierRowSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  depth: z.number(),
+  status: z.string(),
+  attempts: z.number(),
+  httpStatus: z.number().nullable(),
+  finalUrl: z.string().nullable(),
+  documentId: z.string().nullable(),
+  error: z.string().nullable(),
+  discoveredFrom: z.string(),
+  updatedAt: iso,
+})
+
+export const documentSchema = z.object({
+  id: z.string(),
+  sourceType: z.string(),
+  sourceUrl: z.string(),
+  title: z.string().nullable(),
+  status: z.string(),
+  language: z.string().nullable(),
+  bodyChars: z.number(),
+  chunkCount: z.number(),
+  missCount: z.number(),
+  lastFetchedAt: nullableIso,
+  lastIndexedAt: nullableIso,
+  updatedAt: iso,
+})
+export type DocumentSummary = z.infer<typeof documentSchema>
+
+export const chunkSchema = z.object({
+  id: z.string(),
+  index: z.number(),
+  headingContext: z.string().nullable(),
+  content: z.string(),
+  tokenEstimate: z.number(),
+  textSearchConfig: z.string(),
+})
+
+export const indexStatusSchema = z.object({
+  documents: z.record(z.string(), z.number()),
+  chunks: z.number(),
+  vectorsBySpace: z.record(z.string(), z.number()),
+  activeEmbeddingSpace: z.number().nullable(),
+  reembedTargetSpace: z.number().nullable(),
+})
+
+const usageSchema = z.object({
+  period: z.string(),
+  requests: z.number(),
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  byKind: z.record(z.string(), z.object({ requests: z.number(), inputTokens: z.number(), outputTokens: z.number() })),
+  estimatedCostUsd: z.number(),
+})
+
+export const clientUsageSchema = z.object({
+  quota: z.object({ requests: z.number(), tokens: z.number(), softAlertedAt: nullableIso }),
+  searches: z.record(z.string(), z.number()),
+  usage: usageSchema,
+})
+
+export const overviewSchema = z.object({
+  clients: z.object({ active: z.number(), inactive: z.number(), pending_deletion: z.number(), total: z.number() }),
+  documents: z.object({ total: z.number(), indexed: z.number(), pending: z.number(), failed: z.number() }),
+  chunks: z.number(),
+  activeCrawls: z.number(),
+  failedJobs: z.object({ documents: z.number(), crawls: z.number(), cmsRuns: z.number() }),
+  activeCredentials: z.number(),
+  searchesThisMonth: z.number(),
+  usage: usageSchema,
+})
+export type Overview = z.infer<typeof overviewSchema>
+
+const cmsCollectionSchema = z.object({
+  slug: z.string(),
+  titleField: z.string(),
+  slugField: z.string().optional(),
+  bodyFields: z.array(z.string()),
+  urlPattern: z.string(),
+  publishedAtField: z.string().optional(),
+  languageField: z.string().optional(),
+  publication: z.string(),
+})
+
+export const cmsRunSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  state: z.string(),
+  collections: z.array(z.string()),
+  publishedTotal: z.number(),
+  processed: z.number(),
+  indexed: z.number(),
+  unchanged: z.number(),
+  removed: z.number(),
+  failed: z.number(),
+  errors: z.array(z.object({ collection: z.string(), recordId: z.string().nullable(), reason: z.string() })),
+  startedAt: nullableIso,
+  finishedAt: nullableIso,
+  error: z.string().nullable(),
+  createdAt: iso,
+})
+export type CmsRun = z.infer<typeof cmsRunSchema>
+
+export const cmsSourceSchema = z.object({
+  publicId: z.string(),
+  webhookPath: z.string(),
+  enabled: z.boolean(),
+  hasApiKey: z.boolean(),
+  config: z.object({ baseUrl: z.string(), authCollection: z.string(), collections: z.array(cmsCollectionSchema) }),
+  lastSyncedAt: nullableIso,
+  documents: z.record(z.string(), z.number()),
+  latestRun: cmsRunSchema.nullable(),
+})
+export type CmsSource = z.infer<typeof cmsSourceSchema>
+
+export const cmsTestSchema = z.object({
+  collections: z.array(
+    z.object({
+      collection: z.string(),
+      ok: z.boolean(),
+      publishedCount: z.number().optional(),
+      sample: z
+        .object({ recordId: z.string(), indexable: z.boolean(), reason: z.string().optional(), title: z.string().nullable().optional(), url: z.string().optional(), bodyChars: z.number().optional() })
+        .optional(),
+      error: z.string().optional(),
+    }),
+  ),
+})
+
+export const auditRowSchema = z.object({
+  id: z.string(),
+  actorType: z.string(),
+  actorId: z.string().nullable(),
+  action: z.string(),
+  targetType: z.string().nullable(),
+  targetId: z.string().nullable(),
+  projectId: z.string().nullable(),
+  requestId: z.string().nullable(),
+  ip: z.string().nullable(),
+  details: z.record(z.string(), z.unknown()),
+  createdAt: iso,
+})
+export type AuditRow = z.infer<typeof auditRowSchema>
+
+export const searchResultSchema = z.object({
+  answer: z.string(),
+  grounded: z.boolean(),
+  citations: z.array(z.object({ id: z.string(), title: z.string().nullable(), url: z.string(), snippet: z.string() })),
+  debug: z
+    .object({
+      retrieved: z.array(
+        z.object({
+          id: z.string(),
+          title: z.string().nullable(),
+          url: z.string(),
+          similarity: z.number().nullable(),
+          keywordRank: z.number().nullable(),
+          rrf: z.number(),
+          snippet: z.string(),
+        }),
+      ),
+      model: z.string().nullable(),
+      promptTokens: z.number(),
+      completionTokens: z.number(),
+      threshold: z.number().nullable(),
+      topSimilarity: z.number().nullable(),
+    })
+    .optional(),
+})
+export type SearchResult = z.infer<typeof searchResultSchema>
+
+export const spaceSchema = z.object({ id: z.number(), provider: z.string(), model: z.string(), dimensions: z.number(), status: z.string() })

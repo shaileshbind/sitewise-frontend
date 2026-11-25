@@ -10,7 +10,12 @@ import { env } from './env'
  */
 
 export const errorBodySchema = z.object({
-  error: z.object({ code: z.string(), message: z.string(), requestId: z.string().optional() }),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    requestId: z.string().optional(),
+    details: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+  }),
 })
 
 export class BackendError extends Error {
@@ -20,12 +25,13 @@ export class BackendError extends Error {
     readonly code: string,
     message: string,
     readonly requestId?: string,
+    readonly details: { path: string; message: string }[] = [],
   ) {
     super(message)
   }
 }
 
-type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'PUT'; token?: string | null; body?: unknown }
+type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; token?: string | null; body?: unknown }
 
 export async function backendFetch<S extends z.ZodType>(path: string, schema: S, opts: RequestOptions = {}): Promise<z.infer<S>> {
   const headers: Record<string, string> = { accept: 'application/json' }
@@ -48,7 +54,10 @@ export async function backendFetch<S extends z.ZodType>(path: string, schema: S,
   const data: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const parsed = errorBodySchema.safeParse(data)
-    if (parsed.success) throw new BackendError(res.status, parsed.data.error.code, parsed.data.error.message, parsed.data.error.requestId)
+    if (parsed.success) {
+      const e = parsed.data.error
+      throw new BackendError(res.status, e.code, e.message, e.requestId, e.details)
+    }
     throw new BackendError(res.status, 'unexpected_response', 'The backend returned an unexpected error.')
   }
   const parsed = schema.safeParse(data)

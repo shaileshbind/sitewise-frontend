@@ -1,3 +1,4 @@
+import { MainNav } from '@/components/client'
 import { requireAdmin } from '@/lib/auth'
 
 import { logout } from '../actions'
@@ -7,7 +8,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <>
       <header className="topbar">
-        <strong>RAG Platform</strong>
+        <div className="row">
+          <strong>RAG Platform</strong>
+          <MainNav />
+        </div>
         <div className="who">
           <span>{admin.email}</span>
           <form action={logout}>

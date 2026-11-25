@@ -1,0 +1,93 @@
+import 'server-only'
+
+import { redirect } from 'next/navigation'
+import { z } from 'zod'
+
+import { requireAdmin } from './auth'
+import { BackendError, backendFetch } from './backend'
+import * as s from './schemas'
+
+/**
+ * Typed calls to the backend admin API, made from this app's server with the signed-in admin's token. Pages and
+ * server actions use these; the browser never sees the token or the backend URL.
+ */
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+
+async function call<S extends z.ZodType>(method: Method, path: string, schema: S, body?: unknown): Promise<z.infer<S>> {
+  const { token } = await requireAdmin()
+  try {
+    return await backendFetch(path, schema, { method, token, body })
+  } catch (err) {
+    if (err instanceof BackendError && err.status === 401) redirect('/login?expired=1')
+    throw err
+  }
+}
+
+const p = (projectId: string) => `/api/admin/v1/clients/${encodeURIComponent(projectId)}`
+const qs = (params: Record<string, string | number | undefined>) => {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v))
+  const str = q.toString()
+  return str ? `?${str}` : ''
+}
+
+export const api = {
+  overview: () => call('GET', '/api/admin/v1/overview', s.overviewSchema),
+
+  listClients: (q: { status?: string; q?: string; page?: number }) =>
+    call('GET', `/api/admin/v1/clients${qs({ ...q, pageSize: 25 })}`, z.object({ items: z.array(s.clientSchema), total: z.number(), page: z.number(), pageSize: z.number() })),
+  createClient: (body: unknown) =>
+    call('POST', '/api/admin/v1/clients', z.object({ client: s.clientSchema, credential: s.credentialSchema, secret: z.string() }), body),
+  getClient: (id: string) => call('GET', p(id), z.object({ client: s.clientSchema })).then((r) => r.client),
+  updateClient: (id: string, body: unknown) => call('PATCH', p(id), z.object({ client: s.clientSchema }), body),
+  clientAction: (id: string, action: 'activate' | 'deactivate' | 'restore') => call('POST', `${p(id)}/${action}`, z.object({ client: s.clientSchema })),
+  deleteClient: (id: string, body: { confirmName: string; graceDays: number }) => call('POST', `${p(id)}/delete`, z.object({ client: s.clientSchema }), body),
+  setOrigins: (id: string, origins: string[]) => call('PUT', `${p(id)}/origins`, z.object({ client: s.clientSchema }), { origins }),
+  usage: (id: string) => call('GET', `${p(id)}/usage`, s.clientUsageSchema),
+  indexStatus: (id: string) => call('GET', `${p(id)}/index`, z.object({ index: s.indexStatusSchema })).then((r) => r.index),
+  reindexClient: (id: string) => call('POST', `${p(id)}/reindex`, z.object({ documents: z.number() })),
+
+  credentials: (id: string) => call('GET', `${p(id)}/credentials`, z.object({ items: z.array(s.credentialSchema) })).then((r) => r.items),
+  createCredential: (id: string, body: unknown) => call('POST', `${p(id)}/credentials`, z.object({ credential: s.credentialSchema, secret: z.string() }), body),
+  rotateCredential: (credentialId: string, overlapHours: number) =>
+    call('POST', `/api/admin/v1/credentials/${encodeURIComponent(credentialId)}/rotate`, z.object({ credential: s.credentialSchema, secret: z.string() }), { overlapHours }),
+  revokeCredential: (credentialId: string) => call('POST', `/api/admin/v1/credentials/${encodeURIComponent(credentialId)}/revoke`, z.object({ credential: s.credentialSchema })),
+
+  crawls: (id: string) => call('GET', `${p(id)}/crawls`, z.object({ items: z.array(s.crawlSchema) })).then((r) => r.items),
+  startCrawl: (id: string, kind: 'full' | 'incremental') => call('POST', `${p(id)}/crawls`, z.object({ crawl: s.crawlSchema }), { kind }),
+  crawlAction: (crawlId: string, action: 'pause' | 'resume' | 'cancel' | 'retry-failed') =>
+    call('POST', `/api/admin/v1/crawls/${encodeURIComponent(crawlId)}/${action}`, z.object({ crawl: s.crawlSchema })),
+  crawlUrls: (crawlId: string, q: { status?: string; page?: number }) =>
+    call('GET', `/api/admin/v1/crawls/${encodeURIComponent(crawlId)}/urls${qs({ ...q, pageSize: 50 })}`, z.object({ items: z.array(s.frontierRowSchema), total: z.number(), page: z.number(), pageSize: z.number() })),
+
+  documents: (id: string, q: { status?: string; q?: string; page?: number }) =>
+    call('GET', `${p(id)}/documents${qs({ ...q, pageSize: 25 })}`, z.object({ items: z.array(s.documentSchema), total: z.number(), page: z.number(), pageSize: z.number() })),
+  document: (documentId: string) =>
+    call('GET', `/api/admin/v1/documents/${encodeURIComponent(documentId)}`, z.object({ document: s.documentSchema.extend({ projectId: z.string(), body: z.string() }) })).then((r) => r.document),
+  chunks: (documentId: string) => call('GET', `/api/admin/v1/documents/${encodeURIComponent(documentId)}/chunks`, z.object({ items: z.array(s.chunkSchema) })).then((r) => r.items),
+  reindexDocument: (documentId: string) => call('POST', `/api/admin/v1/documents/${encodeURIComponent(documentId)}/reindex`, z.object({ documents: z.number() })),
+
+  cms: (id: string) => call('GET', `${p(id)}/cms`, z.object({ source: s.cmsSourceSchema.nullable() })).then((r) => r.source),
+  configureCms: (id: string, body: unknown) => call('PUT', `${p(id)}/cms`, z.object({ source: s.cmsSourceSchema, webhookSecret: z.string().optional() }), body),
+  disconnectCms: (id: string) => call('DELETE', `${p(id)}/cms`, z.object({ removedDocuments: z.number() })),
+  testCms: (id: string) => call('POST', `${p(id)}/cms/test`, s.cmsTestSchema).then((r) => r.collections),
+  rotateWebhookSecret: (id: string) => call('POST', `${p(id)}/cms/rotate-webhook-secret`, z.object({ webhookSecret: z.string() })),
+  cmsSyncs: (id: string) => call('GET', `${p(id)}/cms/syncs`, z.object({ items: z.array(s.cmsRunSchema) })).then((r) => r.items),
+  startCmsSync: (id: string) => call('POST', `${p(id)}/cms/syncs`, z.object({ run: s.cmsRunSchema })),
+
+  playground: (id: string, query: string) => call('POST', `${p(id)}/playground`, s.searchResultSchema, { query }),
+  spaces: () => call('GET', '/api/admin/v1/embedding-spaces', z.object({ items: z.array(s.spaceSchema) })).then((r) => r.items),
+
+  audit: (q: { projectId?: string; action?: string; actorId?: string; from?: string; to?: string; before?: string }) =>
+    call('GET', `/api/admin/v1/audit-logs${qs({ ...q, limit: 50 })}`, z.object({ items: z.array(s.auditRowSchema), nextBefore: z.string().nullable() })),
+}
+
+/** A user-facing message for a failed backend call (with the request ID to quote when reporting it). */
+export function errorMessage(err: unknown): string {
+  if (err instanceof BackendError) {
+    const details = err.details.length ? `: ${err.details.map((d) => (d.path ? `${d.path}: ${d.message}` : d.message)).join('; ')}` : ''
+    return `${err.message}${details}${err.requestId ? ` (request ${err.requestId})` : ''}`
+  }
+  return 'Something went wrong. Try again.'
+}

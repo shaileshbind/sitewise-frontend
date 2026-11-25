@@ -1,0 +1,189 @@
+import Link from 'next/link'
+
+import { AutoRefresh, SubmitButton } from '@/components/client'
+import { ActionForm, Select } from '@/components/forms'
+import { Badge, Card, DateTime, EmptyState, ErrorBox, Pagination, ProgressBar, Table } from '@/components/ui'
+import { api, errorMessage } from '@/lib/api'
+
+import { crawlControlAction, startCrawlAction } from '../../../actions'
+
+const URL_STATUSES = ['pending', 'fetching', 'done', 'unchanged', 'skipped', 'failed', 'blocked', 'gone']
+
+export default async function CrawlerPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ crawl?: string; status?: string; page?: string }> }) {
+  const { projectId } = await params
+  const sp = await searchParams
+  let crawls
+  try {
+    crawls = await api.crawls(projectId)
+  } catch (err) {
+    return <ErrorBox message={errorMessage(err)} />
+  }
+  const selected = crawls.find((c) => c.id === sp.crawl) ?? crawls[0]
+  const status = URL_STATUSES.includes(sp.status ?? '') ? sp.status : undefined
+  const page = Math.max(1, Number(sp.page) || 1)
+  let urls = null
+  let urlError: string | null = null
+  if (selected) {
+    try {
+      urls = await api.crawlUrls(selected.id, { status, page })
+    } catch (err) {
+      urlError = errorMessage(err)
+    }
+  }
+  const active = crawls.some((c) => ['queued', 'running'].includes(c.state))
+  const base = `/clients/${projectId}/crawler`
+
+  return (
+    <>
+      <Card title="Start a crawl" actions={<AutoRefresh active={active} />}>
+        <ActionForm action={startCrawlAction.bind(null, projectId)} submitLabel="Start crawl" pendingLabel="Queuing…" className="row">
+          <Select
+            label="Kind"
+            name="kind"
+            defaultValue="incremental"
+            options={[
+              ['incremental', 'Incremental: skip pages unchanged since the last crawl'],
+              ['full', 'Full: fetch every page again'],
+            ]}
+          />
+        </ActionForm>
+      </Card>
+
+      {selected ? (
+        <Card
+          title={`Crawl #${selected.id}`}
+          actions={
+            <div className="actions">
+              {(['queued', 'running'] as const).includes(selected.state as 'queued') ? (
+                <form action={crawlControlAction.bind(null, projectId, selected.id, 'pause')} className="inline-form">
+                  <SubmitButton className="secondary small">Pause</SubmitButton>
+                </form>
+              ) : null}
+              {selected.state === 'paused' ? (
+                <form action={crawlControlAction.bind(null, projectId, selected.id, 'resume')} className="inline-form">
+                  <SubmitButton className="small">Resume</SubmitButton>
+                </form>
+              ) : null}
+              {['queued', 'running', 'paused'].includes(selected.state) ? (
+                <form action={crawlControlAction.bind(null, projectId, selected.id, 'cancel')} className="inline-form">
+                  <SubmitButton className="secondary small" confirm="Cancel this crawl? Pages not yet fetched are skipped; indexed content is kept.">
+                    Cancel
+                  </SubmitButton>
+                </form>
+              ) : null}
+              {['completed', 'failed'].includes(selected.state) && selected.failed > 0 ? (
+                <form action={crawlControlAction.bind(null, projectId, selected.id, 'retry-failed')} className="inline-form">
+                  <SubmitButton className="small">Retry {selected.failed} failed</SubmitButton>
+                </form>
+              ) : null}
+            </div>
+          }
+        >
+          <p className="row">
+            <Badge value={selected.state} />
+            <span className="muted small-text">
+              {selected.kind} · started <DateTime value={selected.startedAt ?? selected.createdAt} /> · finished <DateTime value={selected.finishedAt} /> · robots.txt{' '}
+              {selected.robotsStatus ?? '—'}
+            </span>
+          </p>
+          <ProgressBar done={selected.processed} total={selected.total} label="Crawl progress" />
+          <p className="small-text muted">
+            {selected.total} discovered · {selected.processed} processed · {selected.unchanged} unchanged · {selected.skipped} skipped · {selected.failed} failed
+            {selected.frontierTruncated ? ` · stopped discovering at the ${selected.maxPages}-page limit` : ''}
+          </p>
+          {selected.error ? <p className="alert">{selected.error}</p> : null}
+
+          <form className="filters" style={{ marginTop: 12 }}>
+            <input type="hidden" name="crawl" value={selected.id} />
+            <div className="field">
+              <label htmlFor="status">URL status</label>
+              <select id="status" name="status" defaultValue={status ?? ''}>
+                <option value="">All</option>
+                {URL_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="submit" className="secondary">
+              Show
+            </button>
+          </form>
+          {urlError ? <ErrorBox message={urlError} /> : null}
+          {urls && urls.items.length === 0 ? <EmptyState title="No URLs with this status." /> : null}
+          {urls && urls.items.length > 0 ? (
+            <>
+              <Table caption="Crawl URLs">
+                <thead>
+                  <tr>
+                    <th>URL</th>
+                    <th>Status</th>
+                    <th>HTTP</th>
+                    <th>Depth</th>
+                    <th>Found via</th>
+                    <th>Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {urls.items.map((u) => (
+                    <tr key={u.id}>
+                      <td className="wrap">{u.url}</td>
+                      <td>
+                        <Badge value={u.status} />
+                      </td>
+                      <td>{u.httpStatus ?? '—'}</td>
+                      <td>{u.depth}</td>
+                      <td>{u.discoveredFrom}</td>
+                      <td className="wrap small-text">{u.error ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+              <Pagination basePath={base} params={{ crawl: selected.id, status }} page={urls.page} pageSize={urls.pageSize} total={urls.total} />
+            </>
+          ) : null}
+        </Card>
+      ) : (
+        <EmptyState title="No crawls yet.">Start one above.</EmptyState>
+      )}
+
+      {crawls.length > 1 ? (
+        <Card title="History">
+          <Table caption="Crawl history">
+            <thead>
+              <tr>
+                <th>Crawl</th>
+                <th>State</th>
+                <th>Kind</th>
+                <th>Processed</th>
+                <th>Failed</th>
+                <th>Started</th>
+              </tr>
+            </thead>
+            <tbody>
+              {crawls.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <Link href={`${base}?crawl=${c.id}`}>#{c.id}</Link>
+                  </td>
+                  <td>
+                    <Badge value={c.state} />
+                  </td>
+                  <td>{c.kind}</td>
+                  <td>
+                    {c.processed}/{c.total}
+                  </td>
+                  <td>{c.failed}</td>
+                  <td>
+                    <DateTime value={c.startedAt ?? c.createdAt} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      ) : null}
+    </>
+  )
+}

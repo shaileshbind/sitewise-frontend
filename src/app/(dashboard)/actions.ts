@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { api, errorMessage } from '@/lib/api'
@@ -350,6 +351,32 @@ export async function crawlControlAction(id: string, crawlId: string, action: 'p
 export async function reindexWebsiteAction(id: string, _prev: ActionState): Promise<ActionState> {
   if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   return run(() => api.reindexWebsite(id), (r) => ({ ok: true, message: `${r.documents} document(s) queued for re-indexing. Unchanged chunks keep their vectors.` }), `/websites/${id}`)
+}
+
+// --- pages: exclusions ------------------------------------------------------------------------------------------------
+
+export async function saveExclusionsAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  const patterns = field(fd, 'patterns')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (patterns.length > 100) return { error: 'At most 100 rules.' }
+  return run(
+    () => api.setExclusions(id, patterns),
+    (r) => ({ ok: true, message: `Saved ${patterns.length} rule(s). ${r.removedPages} page(s) removed from search.` }),
+    `/websites/${id}`,
+  )
+}
+
+/** "Exclude this page": adds the page's exact URL to the website's rules, which removes it from search at once. */
+export async function excludePageAction(id: string, url: string): Promise<void> {
+  if (!projectId.safeParse(id).success) return
+  const website = await api.getWebsite(id)
+  const rules = website.indexingConfig.excludePatterns ?? []
+  if (!rules.includes(url)) await api.setExclusions(id, [...rules, url])
+  revalidatePath(`/websites/${id}`, 'layout')
+  redirect(`/websites/${id}/documents`)
 }
 
 export async function reindexDocumentAction(id: string, documentId: string): Promise<void> {

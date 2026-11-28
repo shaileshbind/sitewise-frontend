@@ -36,6 +36,8 @@ export const websiteSchema = z.object({
     maxDepth: z.number().optional(),
     missThreshold: z.number().optional(),
     recrawlIntervalHours: z.number().optional(),
+    excludePatterns: z.array(z.string()).optional(),
+    markdownVersionsKept: z.number().optional(),
     textSearchConfig: z.string().optional(),
   }),
   retrievalConfig: z.object({ similarityThreshold: z.number().optional(), topK: z.number().optional(), perDocumentLimit: z.number().optional() }),
@@ -175,12 +177,22 @@ export const documentSchema = z.object({
   language: z.string().nullable(),
   bodyChars: z.number(),
   chunkCount: z.number(),
+  currentVersion: z.number(),
+  liveVersion: z.number().nullable(),
   missCount: z.number(),
   lastFetchedAt: nullableIso,
   lastIndexedAt: nullableIso,
   updatedAt: iso,
 })
 export type DocumentSummary = z.infer<typeof documentSchema>
+
+export const versionsSchema = z.object({
+  currentVersion: z.number(),
+  liveVersion: z.number().nullable(),
+  items: z.array(
+    z.object({ version: z.number(), format: z.string(), title: z.string().nullable(), contentHash: z.string(), chars: z.number(), sourceUrl: z.string(), fetchedAt: nullableIso, createdAt: iso }),
+  ),
+})
 
 export const chunkSchema = z.object({
   id: z.string(),

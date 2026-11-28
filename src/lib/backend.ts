@@ -72,6 +72,30 @@ export async function backendFetch<S extends z.ZodType>(path: string, schema: S,
   return parsed.data
 }
 
+/**
+ * A file from the backend (Markdown, zip) passed through to the admin's browser: the body is streamed as is, only
+ * the content type and file name headers are kept. Errors become BackendError like any other call.
+ */
+export async function backendDownload(path: string, token: string): Promise<Response> {
+  let res: Response
+  try {
+    res = await fetch(`${env().BACKEND_URL}${path}`, { headers: { authorization: `JWT ${token}` }, cache: 'no-store', signal: AbortSignal.timeout(120_000) })
+  } catch {
+    throw new BackendError(503, 'backend_unreachable', 'The platform backend is not reachable.')
+  }
+  if (!res.ok) {
+    const parsed = errorBodySchema.safeParse(await res.json().catch(() => null))
+    if (parsed.success) throw new BackendError(res.status, parsed.data.error.code, parsed.data.error.message, parsed.data.error.requestId)
+    throw new BackendError(res.status, 'unexpected_response', 'The backend returned an unexpected error.')
+  }
+  const headers = new Headers({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+  for (const h of ['content-type', 'content-disposition']) {
+    const v = res.headers.get(h)
+    if (v) headers.set(h, v)
+  }
+  return new Response(res.body, { status: 200, headers })
+}
+
 // Response schemas for the endpoints this app uses ------------------------------------------------------------------
 
 export const loginResponseSchema = z.object({ token: z.string().min(1), exp: z.number().int() })

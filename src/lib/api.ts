@@ -85,6 +85,8 @@ export const api = {
     call('GET', `${p(id)}/documents${qs({ ...q, pageSize: 25 })}`, z.object({ items: z.array(s.documentSchema), total: z.number(), page: z.number(), pageSize: z.number() })),
   document: (documentId: string) =>
     call('GET', `/api/admin/v1/documents/${encodeURIComponent(documentId)}`, z.object({ document: s.documentSchema.extend({ projectId: z.string(), body: z.string() }) })).then((r) => r.document),
+  versions: (documentId: string) => call('GET', `/api/admin/v1/documents/${encodeURIComponent(documentId)}/versions`, s.versionsSchema),
+  setExclusions: (id: string, patterns: string[]) => call('PUT', `${p(id)}/exclusions`, z.object({ website: s.websiteSchema, removedPages: z.number() }), { patterns }),
   chunks: (documentId: string) => call('GET', `/api/admin/v1/documents/${encodeURIComponent(documentId)}/chunks`, z.object({ items: z.array(s.chunkSchema) })).then((r) => r.items),
   reindexDocument: (documentId: string) => call('POST', `/api/admin/v1/documents/${encodeURIComponent(documentId)}/reindex`, z.object({ documents: z.number() })),
 

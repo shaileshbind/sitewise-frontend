@@ -610,3 +610,11 @@ h3 {
 .citations li + li {
   margin-top: 8px;
 }
+
+/* A page's stored Markdown: long lines wrap, long pages scroll inside the card. */
+pre.markdown {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 32rem;
+  overflow: auto;
+}

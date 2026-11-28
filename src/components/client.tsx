@@ -95,7 +95,7 @@ export function WebsiteTabs({ projectId }: { projectId: string }) {
     ['', 'Overview'],
     ['/crawler', 'Crawler'],
     ['/cms', 'CMS'],
-    ['/documents', 'Documents'],
+    ['/documents', 'Pages'],
     ['/playground', 'Playground'],
     ['/security', 'Keys & origins'],
     ['/settings', 'Settings'],

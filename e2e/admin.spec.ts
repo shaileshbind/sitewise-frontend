@@ -174,7 +174,7 @@ test('plans: the placeholder plans are listed and editable', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Edit Starter' })).toBeVisible()
 })
 
-test('navigation: clients, websites, documents and chunks', async ({ page }) => {
+test('navigation: clients, websites, pages and chunks', async ({ page }) => {
   await signIn(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Clients' }).click()
   await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible()
@@ -183,12 +183,12 @@ test('navigation: clients, websites, documents and chunks', async ({ page }) => 
   const first = page.getByRole('table', { name: 'Websites' }).locator('tbody tr td:first-child a').first()
   test.skip((await first.count()) === 0, 'No websites to browse.')
   await first.click()
-  await page.getByRole('link', { name: 'Documents' }).click()
-  await expect(page.getByRole('heading', { name: /^Documents \(\d+\)$/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Pages' }).click()
+  await expect(page.getByRole('heading', { name: /^Pages \(\d+\)$/ })).toBeVisible()
   const doc = page.locator('table tbody tr a').first()
   if ((await doc.count()) > 0) {
     await doc.click()
-    await expect(page.getByRole('heading', { name: /^Stored chunks \(\d+\)$/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Searchable chunks \(\d+\)$/ })).toBeVisible()
   }
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Audit log' }).click()
   await expect(page.getByRole('table', { name: 'Audit log' })).toBeVisible()
@@ -209,3 +209,29 @@ test('playground: an answer with sources, or a clear error when the AI quota is 
   await expect(answer.or(error)).toBeVisible({ timeout: 45_000 })
   if (await answer.isVisible()) await expect(page.getByRole('heading', { name: 'Retrieved chunks' })).toBeVisible()
 })
+
+test('pages: versions, Markdown download and exclusion rules', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/websites?q=Harbor')
+  const site = page.getByRole('table', { name: 'Websites' }).locator('tbody tr td:first-child a', { hasText: /^Harbor Bakery \(demo\)$/ })
+  test.skip((await site.count()) === 0, 'Run `npm run seed:demo` in backend/ first.')
+  await site.click()
+  await page.getByRole('link', { name: 'Pages' }).click()
+  await expect(page.getByRole('heading', { name: /^Pages \(\d+\)$/ })).toBeVisible()
+  await page.getByRole('table', { name: 'Pages' }).locator('tbody tr a').first().click()
+  await expect(page.getByRole('heading', { name: /^Versions \(\d+\)$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Markdown \(version \d+\)$/ })).toBeVisible()
+
+  // The download goes through the dashboard's server with the admin session and returns the page with front matter.
+  const href = await page.getByRole('link', { name: 'Download Markdown' }).getAttribute('href')
+  const res = await page.request.get(href!)
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-disposition']).toMatch(/attachment; filename=".+\.v\d+\.md"/)
+  expect(await res.text()).toMatch(/^---\nclient_id: "/)
+
+  await page.getByRole('link', { name: 'Crawler' }).click()
+  await page.getByLabel('Rules').fill('careers')
+  await page.getByRole('button', { name: 'Save rules' }).click()
+  await expect(page.getByRole('main').getByRole('alert').filter({ hasText: 'Not a page URL or a path' })).toBeVisible()
+})
+

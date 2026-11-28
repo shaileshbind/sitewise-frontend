@@ -22,7 +22,17 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
   }
   const base = `/websites/${projectId}/documents`
   return (
-    <Card title={`Documents (${data.total})`} actions={<ActionForm action={reindexWebsiteAction.bind(null, projectId)} submitLabel="Re-index all" pendingLabel="Queuing…" className="row" />}>
+    <Card
+      title={`Pages (${data.total})`}
+      actions={
+        <div className="row">
+          <a className="button secondary" href={`/download/websites/${projectId}`}>
+            Download all as Markdown (.zip)
+          </a>
+          <ActionForm action={reindexWebsiteAction.bind(null, projectId)} submitLabel="Re-index all" pendingLabel="Queuing…" className="row" />
+        </div>
+      }
+    >
       <form className="filters" role="search">
         <div className="field">
           <label htmlFor="q">Search</label>
@@ -44,15 +54,16 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
         </button>
       </form>
       {data.items.length === 0 ? (
-        <EmptyState title="No documents.">Documents appear after a crawl or a CMS sync. Pending documents are indexed by the worker.</EmptyState>
+        <EmptyState title="No pages.">Pages appear after a crawl or a CMS sync. Pending pages are indexed by the worker.</EmptyState>
       ) : (
         <>
-          <Table caption="Documents">
+          <Table caption="Pages">
             <thead>
               <tr>
                 <th>Title / URL</th>
                 <th>Source</th>
                 <th>Status</th>
+                <th>Version</th>
                 <th>Chunks</th>
                 <th>Last indexed</th>
                 <th />
@@ -68,6 +79,15 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
                   <td>{d.sourceType === 'payload' ? 'CMS' : 'website'}</td>
                   <td>
                     <Badge value={d.status} />
+                  </td>
+                  <td>
+                    {d.currentVersion}
+                    {d.liveVersion !== null && d.liveVersion !== d.currentVersion ? (
+                      <span className="muted small-text" title="Search answers from the live version until the new one is indexed">
+                        {' '}
+                        (live: {d.liveVersion})
+                      </span>
+                    ) : null}
                   </td>
                   <td>{d.chunkCount}</td>
                   <td>

@@ -1,20 +1,20 @@
 import Link from 'next/link'
 
 import { AutoRefresh, SubmitButton } from '@/components/client'
-import { ActionForm, Select } from '@/components/forms'
+import { ActionForm, Select, TextArea } from '@/components/forms'
 import { Badge, Card, DateTime, EmptyState, ErrorBox, Pagination, ProgressBar, Table } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 
-import { crawlControlAction, startCrawlAction } from '../../../actions'
+import { crawlControlAction, saveExclusionsAction, startCrawlAction } from '../../../actions'
 
 const URL_STATUSES = ['pending', 'fetching', 'done', 'unchanged', 'skipped', 'failed', 'blocked', 'gone']
 
 export default async function CrawlerPage({ params, searchParams }: { params: Promise<{ websiteId: string }>; searchParams: Promise<{ crawl?: string; status?: string; page?: string }> }) {
   const { websiteId: projectId } = await params
   const sp = await searchParams
-  let crawls
+  let crawls, website
   try {
-    crawls = await api.crawls(projectId)
+    ;[crawls, website] = await Promise.all([api.crawls(projectId), api.getWebsite(projectId)])
   } catch (err) {
     return <ErrorBox message={errorMessage(err)} />
   }
@@ -184,6 +184,15 @@ export default async function CrawlerPage({ params, searchParams }: { params: Pr
           </Table>
         </Card>
       ) : null}
+      <Card title="Exclusion rules">
+        <p className="muted" style={{ marginTop: 0 }}>
+          Pages that are never crawled or indexed: one rule per line, either an exact page URL or a path starting with <code>/</code> (e.g. <code>/careers/</code>). Saving removes
+          matching pages from search at once. Removing a rule brings its pages back on the next crawl.
+        </p>
+        <ActionForm action={saveExclusionsAction.bind(null, projectId)} submitLabel="Save rules" pendingLabel="Saving…">
+          <TextArea label="Rules" name="patterns" defaultValue={(website.indexingConfig.excludePatterns ?? []).join('\n')} rows={5} code />
+        </ActionForm>
+      </Card>
     </>
   )
 }

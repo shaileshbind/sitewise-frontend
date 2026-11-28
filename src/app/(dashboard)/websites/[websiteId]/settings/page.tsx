@@ -48,7 +48,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ websi
 
               <h3>Answers</h3>
               <div className="form-grid">
-                <Field label="Answer model" name="chatModel" defaultValue={c.aiConfig.chatModel} placeholder="platform default" help="e.g. gemini-3.5-flash" />
+                <Field label="Answer model" name="chatModel" defaultValue={c.aiConfig.chatModel} placeholder="platform default" help="e.g. global.anthropic.claude-sonnet-5-5 (Bedrock)" />
                 <Field label="Temperature" name="temperature" type="number" step="0.05" min={0} max={1} defaultValue={c.aiConfig.temperature} placeholder="0.2" />
                 <Field label="Max answer tokens" name="maxAnswerTokens" type="number" min={64} max={4096} defaultValue={c.aiConfig.maxAnswerTokens} placeholder="512" />
               </div>

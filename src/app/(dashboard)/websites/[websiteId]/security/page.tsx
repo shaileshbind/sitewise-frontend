@@ -5,16 +5,16 @@ import { api, errorMessage } from '@/lib/api'
 
 import { createCredentialAction, revokeCredentialAction, rotateCredentialAction, saveOriginsAction } from '../../../actions'
 
-export default async function SecurityPage({ params }: { params: Promise<{ projectId: string }> }) {
-  const { projectId } = await params
+export default async function SecurityPage({ params }: { params: Promise<{ websiteId: string }> }) {
+  const { websiteId: projectId } = await params
   let data
   try {
-    const [client, credentials] = await Promise.all([api.getClient(projectId), api.credentials(projectId)])
-    data = { client, credentials }
+    const [website, credentials] = await Promise.all([api.getWebsite(projectId), api.credentials(projectId)])
+    data = { website, credentials }
   } catch (err) {
     return <ErrorBox message={errorMessage(err)} />
   }
-  const { client, credentials } = data
+  const { website, credentials } = data
   const live = credentials.filter((c) => c.status === 'active' || c.status === 'expiring')
   const active = credentials.filter((c) => c.status === 'active')
 
@@ -22,7 +22,7 @@ export default async function SecurityPage({ params }: { params: Promise<{ proje
     <>
       <Card title="API keys">
         <p className="muted" style={{ marginTop: 0 }}>
-          Secret keys are for the client&apos;s own server. Publishable keys can only search, and only from the allowed origins below. Keys are shown once and stored only as a hash.
+          Secret keys are for the website owner&apos;s own server. Publishable keys can only search, and only from the allowed origins below. Keys are shown once and stored only as a hash.
         </p>
         {credentials.length === 0 ? (
           <EmptyState title="No keys." />
@@ -102,7 +102,7 @@ export default async function SecurityPage({ params }: { params: Promise<{ proje
         </Card>
       ) : null}
 
-      {client.status !== 'pending_deletion' ? (
+      {website.status !== 'pending_deletion' ? (
         <Card title="Create a key">
           <ActionForm action={createCredentialAction.bind(null, projectId)} submitLabel="Create key" pendingLabel="Creating…">
             <div className="form-grid">
@@ -124,10 +124,10 @@ export default async function SecurityPage({ params }: { params: Promise<{ proje
 
       <Card title="Allowed origins">
         <p className="muted" style={{ marginTop: 0 }}>
-          Browser origins that may use this client&apos;s publishable keys, one per line, exactly as <code>https://www.example.com</code>. No wildcards, no paths.
+          Browser origins that may use this website&apos;s publishable keys, one per line, exactly as <code>https://www.example.com</code>. No wildcards, no paths.
         </p>
         <ActionForm action={saveOriginsAction.bind(null, projectId)} submitLabel="Save origins" pendingLabel="Saving…">
-          <TextArea label="Origins" name="origins" defaultValue={client.allowedOrigins.join('\n')} rows={4} code />
+          <TextArea label="Origins" name="origins" defaultValue={website.allowedOrigins.join('\n')} rows={4} code />
         </ActionForm>
       </Card>
     </>

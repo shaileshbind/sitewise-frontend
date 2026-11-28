@@ -15,16 +15,16 @@ const exampleCollections = (site: string) =>
     2,
   )
 
-export default async function CmsPage({ params }: { params: Promise<{ projectId: string }> }) {
-  const { projectId } = await params
+export default async function CmsPage({ params }: { params: Promise<{ websiteId: string }> }) {
+  const { websiteId: projectId } = await params
   let data
   try {
-    const [client, source, runs] = await Promise.all([api.getClient(projectId), api.cms(projectId), api.cmsSyncs(projectId)])
-    data = { client, source, runs }
+    const [website, source, runs] = await Promise.all([api.getWebsite(projectId), api.cms(projectId), api.cmsSyncs(projectId)])
+    data = { website, source, runs }
   } catch (err) {
     return <ErrorBox message={errorMessage(err)} />
   }
-  const { client, source, runs } = data
+  const { website, source, runs } = data
   const running = runs.some((r) => r.state === 'queued' || r.state === 'running')
   const indexed = source ? Object.values(source.documents).reduce((s, n) => s + n, 0) : 0
 
@@ -59,7 +59,7 @@ export default async function CmsPage({ params }: { params: Promise<{ projectId:
           </div>
         </Card>
       ) : (
-        <EmptyState title="No CMS connected.">Connect the client&apos;s Payload CMS below to index its published content. Until then, the website crawl is the only source.</EmptyState>
+        <EmptyState title="No CMS connected.">Connect the website&apos;s Payload CMS below to index its published content. Until then, the website crawl is the only source.</EmptyState>
       )}
 
       <Card title={source ? 'Edit connection' : 'Connect a Payload CMS'}>
@@ -79,11 +79,11 @@ export default async function CmsPage({ params }: { params: Promise<{ projectId:
             name="collections"
             rows={14}
             code
-            defaultValue={source ? JSON.stringify(source.config.collections, null, 2) : exampleCollections(client.websiteUrl)}
+            defaultValue={source ? JSON.stringify(source.config.collections, null, 2) : exampleCollections(website.websiteUrl)}
             help={
               <>
                 Per collection: <code>slug</code>, <code>titleField</code>, <code>slugField</code>, <code>bodyFields</code> (rich text, blocks, textarea or HTML), <code>urlPattern</code> with{' '}
-                <code>{'{slug}'}</code> or <code>{'{id}'}</code> on the client&apos;s website, optional <code>publishedAtField</code>, <code>languageField</code>, and <code>publication</code> (&quot;status&quot;
+                <code>{'{slug}'}</code> or <code>{'{id}'}</code> on this website, optional <code>publishedAtField</code>, <code>languageField</code>, and <code>publication</code> (&quot;status&quot;
                 for collections with drafts, the default; &quot;always&quot; only if every record is public).
               </>
             }
@@ -150,8 +150,8 @@ export default async function CmsPage({ params }: { params: Promise<{ projectId:
           <p className="muted" style={{ marginTop: 0 }}>
             Removes every CMS document from search (crawled copies they replaced come back) and deletes the stored key and webhook secret.
           </p>
-          <ActionForm action={disconnectCmsAction.bind(null, projectId, client.name)} submitLabel="Disconnect CMS" danger>
-            <Field label={`Type "${client.name}" to confirm`} name="confirmName" />
+          <ActionForm action={disconnectCmsAction.bind(null, projectId, website.name)} submitLabel="Disconnect CMS" danger>
+            <Field label={`Type "${website.name}" to confirm`} name="confirmName" />
           </ActionForm>
         </Card>
       ) : null}

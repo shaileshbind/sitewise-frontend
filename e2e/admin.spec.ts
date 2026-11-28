@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * The main admin flows through a real browser: sign-in, creating a client (secret shown once), keys, origins,
- * settings, status, the playground and deletion. Each run creates its own client and deletes it at the end.
+ * The main admin flows through a real browser: sign-in, creating a client and adding a website to it (secret shown
+ * once), keys, origins, settings, status, client lifecycle, plans, the playground and deletion. Each run creates its
+ * own client and deletes it at the end.
  */
 
 const email = process.env.E2E_ADMIN_EMAIL
@@ -32,26 +33,55 @@ test('sign-in refuses a wrong password and protects every page', async ({ page }
   await expect(page).toHaveURL(/\/login/)
 })
 
-test.describe('a client from creation to deletion', () => {
+test.describe('a client and its website from creation to deletion', () => {
   const stamp = Date.now()
-  const name = `E2E client ${stamp}`
+  const clientName = `E2E client ${stamp}`
+  const name = `E2E website ${stamp}`
+  let ownerPath = ''
   let clientPath = ''
 
-  test('create: the secret key is shown once', async ({ page }) => {
+  test('create a client: it starts as pending', async ({ page }) => {
     await signIn(page)
     await page.goto('/clients/new')
+    await page.getByLabel('Name', { exact: true }).fill(clientName)
+    await page.getByLabel('Plan').selectOption({ label: 'Growth' })
+    await page.getByRole('button', { name: 'Create client' }).click()
+    await page.getByRole('link', { name: 'Open the client →' }).click()
+    await expect(page.getByRole('heading', { name: clientName })).toBeVisible()
+    await expect(page.getByText('Pending: websites can be crawled')).toBeVisible()
+    ownerPath = new URL(page.url()).pathname
+  })
+
+  test('add a website: the secret key is shown once', async ({ page }) => {
+    await signIn(page)
+    await page.goto(ownerPath)
+    await page.getByRole('link', { name: 'Add website' }).first().click()
+    await expect(page.getByRole('heading', { name: /^Add a website for/ })).toBeVisible()
     await page.getByLabel('Name', { exact: true }).fill(name)
     await page.getByLabel('Website URL').fill(`https://example.com/e2e-${stamp}/`)
-    await page.getByRole('button', { name: 'Create client' }).click()
+    await page.getByRole('button', { name: 'Add website' }).click()
     const secret = page.locator('.secret-value')
     await expect(secret).toHaveText(/^rag_sk_[A-Za-z0-9]{12}_[A-Za-z0-9_-]{43}$/)
-    await page.getByRole('link', { name: 'Open the client →' }).click()
+    await page.getByRole('link', { name: 'Open the website →' }).click()
     await expect(page.getByRole('heading', { name })).toBeVisible()
+    await expect(page.getByText('public search is off until the client is active')).toBeVisible()
     clientPath = new URL(page.url()).pathname
 
     // Gone after a reload: it was never stored anywhere but the action's response.
-    await page.goto('/clients/new')
+    await page.goto(`${ownerPath}/websites/new`)
     await expect(page.locator('.secret-value')).toHaveCount(0)
+  })
+
+  test('client status: activate, and suspending needs a reason', async ({ page }) => {
+    await signIn(page)
+    await page.goto(ownerPath)
+    const status = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Status' }) })
+    await status.getByLabel('New status').selectOption('suspended')
+    await status.getByRole('button', { name: 'Change status' }).click()
+    await expect(page.getByRole('main').getByRole('alert').filter({ hasText: 'reason' })).toBeVisible()
+    await status.getByLabel('New status').selectOption('active')
+    await status.getByRole('button', { name: 'Change status' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Client is now active.' })).toBeVisible()
   })
 
   test('keys: create a publishable key, then revoke it', async ({ page }) => {
@@ -116,23 +146,42 @@ test.describe('a client from creation to deletion', () => {
     await signIn(page)
     await page.goto(`${clientPath}/settings`)
     await page.getByLabel(`Type "${name}" to confirm`).fill('wrong name')
-    await page.getByRole('button', { name: 'Delete client' }).click()
+    await page.getByRole('button', { name: 'Delete website' }).click()
     await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Deactivate' })).toBeVisible()
 
     await page.getByLabel(`Type "${name}" to confirm`).fill(name)
+    await page.getByLabel('Grace period (days)').fill('0')
+    await page.getByRole('button', { name: 'Delete website' }).click()
+    await expect(page.getByRole('button', { name: 'Restore website' })).toBeVisible()
+  })
+
+  test('delete the client: its websites go with it, and a restore brings them back', async ({ page }) => {
+    await signIn(page)
+    await page.goto(ownerPath)
+    await page.getByLabel(`Type "${clientName}" to confirm`).fill(clientName)
     await page.getByLabel('Grace period (days)').fill('0')
     await page.getByRole('button', { name: 'Delete client' }).click()
     await expect(page.getByRole('button', { name: 'Restore client' })).toBeVisible()
   })
 })
 
-test('navigation: lists, documents and chunks of a seeded client', async ({ page }) => {
+test('plans: the placeholder plans are listed and editable', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Plans' }).click()
+  const table = page.getByRole('table', { name: 'Plans' })
+  for (const plan of ['starter', 'growth', 'enterprise']) await expect(table.getByRole('row').filter({ has: page.locator('code', { hasText: new RegExp(`^${plan}$`) }) })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Edit Starter' })).toBeVisible()
+})
+
+test('navigation: clients, websites, documents and chunks', async ({ page }) => {
   await signIn(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Clients' }).click()
   await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible()
-  const first = page.getByRole('table', { name: 'Clients' }).locator('tbody tr a').first()
-  test.skip((await first.count()) === 0, 'No clients to browse.')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Websites' }).click()
+  await expect(page.getByRole('heading', { name: 'Websites', level: 1 })).toBeVisible()
+  const first = page.getByRole('table', { name: 'Websites' }).locator('tbody tr td:first-child a').first()
+  test.skip((await first.count()) === 0, 'No websites to browse.')
   await first.click()
   await page.getByRole('link', { name: 'Documents' }).click()
   await expect(page.getByRole('heading', { name: /^Documents \(\d+\)$/ })).toBeVisible()
@@ -147,8 +196,9 @@ test('navigation: lists, documents and chunks of a seeded client', async ({ page
 
 test('playground: an answer with sources, or a clear error when the AI quota is spent', async ({ page }) => {
   await signIn(page)
-  await page.goto('/clients?q=Northwind')
-  const link = page.getByRole('link', { name: 'Northwind Outdoor (demo)' })
+  await page.goto('/websites?q=Northwind')
+  // The website column only: the demo client has the same name as its shop website.
+  const link = page.getByRole('table', { name: 'Websites' }).locator('tbody tr td:first-child a', { hasText: /^Northwind Outdoor \(demo\)$/ })
   test.skip((await link.count()) === 0, 'Run `npm run seed:demo` in backend/ first.')
   await link.click()
   await page.getByRole('link', { name: 'Playground' }).click()

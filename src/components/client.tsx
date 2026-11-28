@@ -88,9 +88,9 @@ export function SecretOnce({ label, value, children }: { label: string; value: s
   )
 }
 
-export function ClientTabs({ projectId }: { projectId: string }) {
+export function WebsiteTabs({ projectId }: { projectId: string }) {
   const pathname = usePathname()
-  const base = `/clients/${projectId}`
+  const base = `/websites/${projectId}`
   const tabs = [
     ['', 'Overview'],
     ['/crawler', 'Crawler'],
@@ -101,7 +101,7 @@ export function ClientTabs({ projectId }: { projectId: string }) {
     ['/settings', 'Settings'],
   ] as const
   return (
-    <nav className="tabs" aria-label="Client sections">
+    <nav className="tabs" aria-label="Website sections">
       {tabs.map(([path, label]) => {
         const href = `${base}${path}`
         const active = path === '' ? pathname === base : pathname.startsWith(href)
@@ -135,6 +135,8 @@ export function MainNav() {
   const links = [
     ['/', 'Overview'],
     ['/clients', 'Clients'],
+    ['/websites', 'Websites'],
+    ['/plans', 'Plans'],
     ['/audit', 'Audit log'],
   ] as const
   return (

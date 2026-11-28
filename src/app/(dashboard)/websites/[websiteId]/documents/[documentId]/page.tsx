@@ -8,8 +8,8 @@ import { BackendError } from '@/lib/backend'
 
 import { reindexDocumentAction } from '../../../../actions'
 
-export default async function DocumentPage({ params }: { params: Promise<{ projectId: string; documentId: string }> }) {
-  const { projectId, documentId } = await params
+export default async function DocumentPage({ params }: { params: Promise<{ websiteId: string; documentId: string }> }) {
+  const { websiteId: projectId, documentId } = await params
   if (!/^\d{1,18}$/.test(documentId)) notFound()
   let data
   try {
@@ -20,13 +20,13 @@ export default async function DocumentPage({ params }: { params: Promise<{ proje
     return <ErrorBox message={errorMessage(err)} />
   }
   const { doc, chunks } = data
-  // A document ID from another client's URL path is not shown here.
+  // A document ID from another website's URL path is not shown here.
   if (doc.projectId !== projectId) notFound()
 
   return (
     <>
       <p className="small-text" style={{ marginTop: 0 }}>
-        <Link href={`/clients/${projectId}/documents`}>← All documents</Link>
+        <Link href={`/websites/${projectId}/documents`}>← All documents</Link>
       </p>
       <Card
         title={doc.title || '(untitled)'}

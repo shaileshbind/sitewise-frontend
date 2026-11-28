@@ -9,8 +9,8 @@ import { crawlControlAction, startCrawlAction } from '../../../actions'
 
 const URL_STATUSES = ['pending', 'fetching', 'done', 'unchanged', 'skipped', 'failed', 'blocked', 'gone']
 
-export default async function CrawlerPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ crawl?: string; status?: string; page?: string }> }) {
-  const { projectId } = await params
+export default async function CrawlerPage({ params, searchParams }: { params: Promise<{ websiteId: string }>; searchParams: Promise<{ crawl?: string; status?: string; page?: string }> }) {
+  const { websiteId: projectId } = await params
   const sp = await searchParams
   let crawls
   try {
@@ -31,7 +31,7 @@ export default async function CrawlerPage({ params, searchParams }: { params: Pr
     }
   }
   const active = crawls.some((c) => ['queued', 'running'].includes(c.state))
-  const base = `/clients/${projectId}/crawler`
+  const base = `/websites/${projectId}/crawler`
 
   return (
     <>

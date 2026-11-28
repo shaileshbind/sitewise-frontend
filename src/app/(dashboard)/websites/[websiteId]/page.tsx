@@ -3,33 +3,33 @@ import Link from 'next/link'
 import { Badge, Card, DateTime, ErrorBox, Num, ProgressBar, Stat } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 
-export default async function ClientOverviewPage({ params }: { params: Promise<{ projectId: string }> }) {
-  const { projectId } = await params
+export default async function WebsiteOverviewPage({ params }: { params: Promise<{ websiteId: string }> }) {
+  const { websiteId: projectId } = await params
   let data
   try {
-    const [client, credentials, crawls, index, cms, usage] = await Promise.all([
-      api.getClient(projectId),
+    const [website, credentials, crawls, index, cms, usage] = await Promise.all([
+      api.getWebsite(projectId),
       api.credentials(projectId),
       api.crawls(projectId),
       api.indexStatus(projectId),
       api.cms(projectId),
       api.usage(projectId),
     ])
-    data = { client, credentials, crawls, index, cms, usage }
+    data = { website, credentials, crawls, index, cms, usage }
   } catch (err) {
     return <ErrorBox message={errorMessage(err)} />
   }
-  const { client, credentials, crawls, index, cms, usage } = data
+  const { website, credentials, crawls, index, cms, usage } = data
   const activeKeys = credentials.filter((c) => c.status === 'active' || c.status === 'expiring')
   const lastCrawl = crawls[0]
   const docs = index.documents
   const docTotal = Object.values(docs).reduce((s, n) => s + n, 0)
   const cmsDocs = cms ? Object.values(cms.documents).reduce((s, n) => s + n, 0) : 0
-  const reqQuota = client.quotaMonthlyRequests
+  const reqQuota = website.quotaMonthlyRequests
 
   return (
     <>
-      <section className="stats" aria-label="Client summary">
+      <section className="stats" aria-label="Website summary">
         <Stat label="Documents" value={<Num value={docTotal} />} hint={`${docs.indexed ?? 0} indexed · ${docs.pending ?? 0} pending · ${docs.failed ?? 0} failed`} />
         <Stat label="Chunks" value={<Num value={index.chunks} />} hint={`embedding space ${index.activeEmbeddingSpace ?? '—'}${index.reembedTargetSpace ? ` → ${index.reembedTargetSpace} (re-embedding)` : ''}`} />
         <Stat label="Searches this month" value={<Num value={usage.quota.requests} />} hint={reqQuota ? `of ${reqQuota.toLocaleString('en')} allowed` : 'no monthly quota'} />
@@ -37,7 +37,7 @@ export default async function ClientOverviewPage({ params }: { params: Promise<{
       </section>
 
       <div className="grid">
-        <Card title="Website crawl" actions={<Link href={`/clients/${projectId}/crawler`}>Crawler →</Link>}>
+        <Card title="Website crawl" actions={<Link href={`/websites/${projectId}/crawler`}>Crawler →</Link>}>
           {lastCrawl ? (
             <>
               <p className="row">
@@ -51,7 +51,7 @@ export default async function ClientOverviewPage({ params }: { params: Promise<{
           )}
         </Card>
 
-        <Card title="CMS content" actions={<Link href={`/clients/${projectId}/cms`}>CMS →</Link>}>
+        <Card title="CMS content" actions={<Link href={`/websites/${projectId}/cms`}>CMS →</Link>}>
           {cms ? (
             <dl className="kv">
               <dt>CMS</dt>
@@ -70,7 +70,7 @@ export default async function ClientOverviewPage({ params }: { params: Promise<{
           )}
         </Card>
 
-        <Card title="Usage and quota" actions={<Link href={`/clients/${projectId}/settings`}>Quotas →</Link>}>
+        <Card title="Usage and quota" actions={<Link href={`/websites/${projectId}/settings`}>Quotas →</Link>}>
           {reqQuota ? <ProgressBar done={usage.quota.requests} total={reqQuota} label="Monthly search quota" /> : null}
           <dl className="kv" style={{ marginTop: 12 }}>
             <dt>Answered</dt>
@@ -91,16 +91,16 @@ export default async function ClientOverviewPage({ params }: { params: Promise<{
         <Card title="Details">
           <dl className="kv">
             <dt>Contact</dt>
-            <dd>{[client.contactName, client.contactEmail].filter(Boolean).join(' · ') || <span className="muted">—</span>}</dd>
+            <dd>{[website.contactName, website.contactEmail].filter(Boolean).join(' · ') || <span className="muted">—</span>}</dd>
             <dt>Subdomains</dt>
-            <dd>{client.includeSubdomains ? 'included' : 'not included'}</dd>
+            <dd>{website.includeSubdomains ? 'included' : 'not included'}</dd>
             <dt>Allowed origins</dt>
-            <dd>{client.allowedOrigins.length ? client.allowedOrigins.join(', ') : <span className="muted">none</span>}</dd>
+            <dd>{website.allowedOrigins.length ? website.allowedOrigins.join(', ') : <span className="muted">none</span>}</dd>
             <dt>Answer model</dt>
-            <dd>{client.aiConfig.chatModel ?? 'platform default'}</dd>
+            <dd>{website.aiConfig.chatModel ?? 'platform default'}</dd>
             <dt>Created</dt>
             <dd>
-              <DateTime value={client.createdAt} />
+              <DateTime value={website.createdAt} />
             </dd>
           </dl>
         </Card>

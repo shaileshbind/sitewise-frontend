@@ -8,8 +8,14 @@ import { z } from 'zod'
 const iso = z.string()
 const nullableIso = z.string().nullable()
 
-export const clientSchema = z.object({
+const clientStatus = z.enum(['pending', 'active', 'inactive', 'suspended', 'pending_deletion'])
+
+/** A website: one isolated search index, owned by a client. `projectId` is the website ID. */
+export const websiteSchema = z.object({
   projectId: z.string(),
+  clientId: z.string(),
+  clientName: z.string().nullable(),
+  clientStatus: clientStatus.nullable(),
   name: z.string(),
   contactName: z.string().nullable(),
   contactEmail: z.string().nullable(),
@@ -40,12 +46,75 @@ export const clientSchema = z.object({
   activeEmbeddingSpace: z.number(),
   reembedTargetSpace: z.number().nullable(),
   logRetentionDays: z.number(),
+  deletedWithClient: z.boolean(),
+  deletedAt: nullableIso,
+  hardDeleteAfter: nullableIso,
+  createdAt: iso,
+  updatedAt: iso,
+})
+export type Website = z.infer<typeof websiteSchema>
+
+const limitsSchema = z.object({
+  monthlySearches: z.number().nullable(),
+  monthlyTokens: z.number().nullable(),
+  maxWebsites: z.number().nullable(),
+  maxPagesPerWebsite: z.number().nullable(),
+  minRecrawlHours: z.number(),
+  allowedChatModels: z.array(z.string()),
+  overQuota: z.enum(['reject', 'throttle']),
+  throttlePerMinute: z.number(),
+  keyRpmSecret: z.number(),
+  keyRpmBrowser: z.number(),
+  softAlertPct: z.number(),
+})
+
+/** A client: the company that owns websites, with a plan and a status. */
+export const clientSchema = z.object({
+  clientId: z.string(),
+  name: z.string(),
+  companyName: z.string().nullable(),
+  contactName: z.string().nullable(),
+  contactEmail: z.string().nullable(),
+  contactPhone: z.string().nullable(),
+  status: clientStatus,
+  statusReason: z.string().nullable(),
+  plan: z.object({ id: z.number(), code: z.string(), name: z.string() }),
+  overrides: z.object({
+    monthlySearches: z.number().nullable(),
+    monthlyTokens: z.number().nullable(),
+    maxWebsites: z.number().nullable(),
+    maxPagesPerWebsite: z.number().nullable(),
+    minRecrawlHours: z.number().nullable(),
+    allowedChatModels: z.array(z.string()).nullable(),
+  }),
+  limits: limitsSchema,
+  websiteCount: z.number(),
+  monthUsage: z.object({ searches: z.number(), tokens: z.number() }).optional(),
   deletedAt: nullableIso,
   hardDeleteAfter: nullableIso,
   createdAt: iso,
   updatedAt: iso,
 })
 export type Client = z.infer<typeof clientSchema>
+
+export const planSchema = z.object({
+  id: z.number(),
+  code: z.string(),
+  name: z.string(),
+  monthlySearches: z.number().nullable(),
+  monthlyTokens: z.number().nullable(),
+  maxWebsites: z.number().nullable(),
+  maxPagesPerWebsite: z.number().nullable(),
+  minRecrawlHours: z.number(),
+  allowedChatModels: z.array(z.string()),
+  overQuota: z.enum(['reject', 'throttle']),
+  throttlePerMinute: z.number(),
+  keyRpmSecret: z.number(),
+  keyRpmBrowser: z.number(),
+  softAlertPct: z.number(),
+  archivedAt: nullableIso,
+})
+export type Plan = z.infer<typeof planSchema>
 
 export const credentialSchema = z.object({
   id: z.string(),
@@ -139,14 +208,15 @@ const usageSchema = z.object({
   estimatedCostUsd: z.number(),
 })
 
-export const clientUsageSchema = z.object({
+export const websiteUsageSchema = z.object({
   quota: z.object({ requests: z.number(), tokens: z.number(), softAlertedAt: nullableIso }),
   searches: z.record(z.string(), z.number()),
   usage: usageSchema,
 })
 
 export const overviewSchema = z.object({
-  clients: z.object({ active: z.number(), inactive: z.number(), pending_deletion: z.number(), total: z.number() }),
+  clients: z.object({ pending: z.number(), active: z.number(), inactive: z.number(), suspended: z.number(), pending_deletion: z.number(), total: z.number() }),
+  websites: z.object({ active: z.number(), inactive: z.number(), pending_deletion: z.number(), total: z.number() }),
   documents: z.object({ total: z.number(), indexed: z.number(), pending: z.number(), failed: z.number() }),
   chunks: z.number(),
   activeCrawls: z.number(),

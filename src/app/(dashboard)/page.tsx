@@ -24,7 +24,12 @@ export default async function OverviewPage() {
     <>
       <PageHeader title="Overview" description={`Platform totals. AI usage is for ${u.period.slice(0, 7)}.`} actions={<Link href="/clients/new" className="button">New client</Link>} />
       <section className="stats" aria-label="Platform totals">
-        <Stat label="Clients" value={<Num value={data.clients.total} />} hint={`${data.clients.active} active · ${data.clients.inactive} inactive · ${data.clients.pending_deletion} pending deletion`} />
+        <Stat
+          label="Clients"
+          value={<Num value={data.clients.total} />}
+          hint={`${data.clients.active} active · ${data.clients.pending} pending · ${data.clients.inactive + data.clients.suspended} inactive or suspended · ${data.clients.pending_deletion} pending deletion`}
+        />
+        <Stat label="Websites" value={<Num value={data.websites.total} />} hint={`${data.websites.active} active · ${data.websites.inactive} inactive · ${data.websites.pending_deletion} pending deletion`} />
         <Stat label="Documents" value={<Num value={data.documents.total} />} hint={`${data.documents.indexed} indexed · ${data.documents.pending} pending`} />
         <Stat label="Chunks" value={<Num value={data.chunks} />} />
         <Stat label="Active crawls" value={<Num value={data.activeCrawls} />} />

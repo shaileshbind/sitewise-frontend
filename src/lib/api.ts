@@ -24,7 +24,8 @@ async function call<S extends z.ZodType>(method: Method, path: string, schema: S
   }
 }
 
-const p = (projectId: string) => `/api/admin/v1/clients/${encodeURIComponent(projectId)}`
+const p = (projectId: string) => `/api/admin/v1/websites/${encodeURIComponent(projectId)}`
+const c = (clientId: string) => `/api/admin/v1/clients/${encodeURIComponent(clientId)}`
 const qs = (params: Record<string, string | number | undefined>) => {
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v))
@@ -35,18 +36,37 @@ const qs = (params: Record<string, string | number | undefined>) => {
 export const api = {
   overview: () => call('GET', '/api/admin/v1/overview', s.overviewSchema),
 
-  listClients: (q: { status?: string; q?: string; page?: number }) =>
+  // Clients (companies)
+  listClients: (q: { status?: string; q?: string; planId?: number; page?: number }) =>
     call('GET', `/api/admin/v1/clients${qs({ ...q, pageSize: 25 })}`, z.object({ items: z.array(s.clientSchema), total: z.number(), page: z.number(), pageSize: z.number() })),
-  createClient: (body: unknown) =>
-    call('POST', '/api/admin/v1/clients', z.object({ client: s.clientSchema, credential: s.credentialSchema, secret: z.string() }), body),
-  getClient: (id: string) => call('GET', p(id), z.object({ client: s.clientSchema })).then((r) => r.client),
-  updateClient: (id: string, body: unknown) => call('PATCH', p(id), z.object({ client: s.clientSchema }), body),
-  clientAction: (id: string, action: 'activate' | 'deactivate' | 'restore') => call('POST', `${p(id)}/${action}`, z.object({ client: s.clientSchema })),
-  deleteClient: (id: string, body: { confirmName: string; graceDays: number }) => call('POST', `${p(id)}/delete`, z.object({ client: s.clientSchema }), body),
-  setOrigins: (id: string, origins: string[]) => call('PUT', `${p(id)}/origins`, z.object({ client: s.clientSchema }), { origins }),
-  usage: (id: string) => call('GET', `${p(id)}/usage`, s.clientUsageSchema),
+  createClient: (body: unknown) => call('POST', '/api/admin/v1/clients', z.object({ client: s.clientSchema }), body),
+  getClient: (id: string) => call('GET', c(id), z.object({ client: s.clientSchema })).then((r) => r.client),
+  updateClient: (id: string, body: unknown) => call('PATCH', c(id), z.object({ client: s.clientSchema }), body),
+  setClientStatus: (id: string, status: 'active' | 'inactive' | 'suspended', reason?: string) =>
+    call('POST', `${c(id)}/status`, z.object({ client: s.clientSchema }), { status, ...(reason ? { reason } : {}) }),
+  deleteClient: (id: string, body: { confirmName: string; graceDays: number }) => call('POST', `${c(id)}/delete`, z.object({ client: s.clientSchema }), body),
+  restoreClient: (id: string) => call('POST', `${c(id)}/restore`, z.object({ client: s.clientSchema })),
+  clientWebsites: (id: string) => call('GET', `${c(id)}/websites`, z.object({ items: z.array(s.websiteSchema), total: z.number() })).then((r) => r.items),
+  createWebsite: (clientId: string, body: unknown) =>
+    call('POST', `${c(clientId)}/websites`, z.object({ website: s.websiteSchema, credential: s.credentialSchema, secret: z.string() }), body),
+
+  // Plans
+  plans: (includeArchived = false) =>
+    call('GET', `/api/admin/v1/plans${qs({ archived: includeArchived ? 'true' : undefined })}`, z.object({ items: z.array(s.planSchema) })).then((r) => r.items),
+  createPlan: (body: unknown) => call('POST', '/api/admin/v1/plans', z.object({ plan: s.planSchema }), body),
+  updatePlan: (id: number, body: unknown) => call('PATCH', `/api/admin/v1/plans/${id}`, z.object({ plan: s.planSchema }), body),
+
+  // Websites
+  listWebsites: (q: { clientId?: string; status?: string; q?: string; page?: number }) =>
+    call('GET', `/api/admin/v1/websites${qs({ ...q, pageSize: 25 })}`, z.object({ items: z.array(s.websiteSchema), total: z.number(), page: z.number(), pageSize: z.number() })),
+  getWebsite: (id: string) => call('GET', p(id), z.object({ website: s.websiteSchema })).then((r) => r.website),
+  updateWebsite: (id: string, body: unknown) => call('PATCH', p(id), z.object({ website: s.websiteSchema }), body),
+  websiteAction: (id: string, action: 'activate' | 'deactivate' | 'restore') => call('POST', `${p(id)}/${action}`, z.object({ website: s.websiteSchema })),
+  deleteWebsite: (id: string, body: { confirmName: string; graceDays: number }) => call('POST', `${p(id)}/delete`, z.object({ website: s.websiteSchema }), body),
+  setOrigins: (id: string, origins: string[]) => call('PUT', `${p(id)}/origins`, z.object({ website: s.websiteSchema }), { origins }),
+  usage: (id: string) => call('GET', `${p(id)}/usage`, s.websiteUsageSchema),
   indexStatus: (id: string) => call('GET', `${p(id)}/index`, z.object({ index: s.indexStatusSchema })).then((r) => r.index),
-  reindexClient: (id: string) => call('POST', `${p(id)}/reindex`, z.object({ documents: z.number() })),
+  reindexWebsite: (id: string) => call('POST', `${p(id)}/reindex`, z.object({ documents: z.number() })),
 
   credentials: (id: string) => call('GET', `${p(id)}/credentials`, z.object({ items: z.array(s.credentialSchema) })).then((r) => r.items),
   createCredential: (id: string, body: unknown) => call('POST', `${p(id)}/credentials`, z.object({ credential: s.credentialSchema, secret: z.string() }), body),

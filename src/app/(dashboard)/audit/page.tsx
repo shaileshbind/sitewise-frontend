@@ -89,7 +89,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
                     {a.ip ? <div className="muted small-text">{a.ip}</div> : null}
                   </td>
                   <td className="wrap small-text">{a.targetType ? `${a.targetType} ${a.targetId ?? ''}` : '—'}</td>
-                  <td>{a.projectId ? <Link href={`/clients/${a.projectId}`}>{a.projectId.slice(0, 8)}…</Link> : '—'}</td>
+                  <td>{a.projectId ? <Link href={`/websites/${a.projectId}`}>{a.projectId.slice(0, 8)}…</Link> : '—'}</td>
                   <td className="wrap small-text">
                     <code>{JSON.stringify(a.details)}</code>
                   </td>

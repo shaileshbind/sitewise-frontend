@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
+import { useActionState, useId } from 'react'
 
 import type { ActionState, PlaygroundState } from '@/app/(dashboard)/actions'
+import type { Client, Plan } from '@/lib/schemas'
 
 import { SecretOnce, SubmitButton, submitKeepingValues } from './client'
 import { ExternalLink } from './ui'
@@ -79,7 +80,8 @@ export function Field({
   max?: number
   step?: number | string
 }) {
-  const id = `f-${name}`
+  // Unique per instance: a page may show the same form several times (e.g. one per plan).
+  const id = `f-${name}-${useId()}`
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -94,7 +96,8 @@ export function Field({
 }
 
 export function TextArea({ label, name, defaultValue, help, rows = 4, code }: { label: string; name: string; defaultValue?: string; help?: React.ReactNode; rows?: number; code?: boolean }) {
-  const id = `f-${name}`
+  // Unique per instance: a page may show the same form several times (e.g. one per plan).
+  const id = `f-${name}-${useId()}`
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -109,7 +112,8 @@ export function TextArea({ label, name, defaultValue, help, rows = 4, code }: { 
 }
 
 export function Select({ label, name, defaultValue, options, help }: { label: string; name: string; defaultValue?: string; options: [string, string][]; help?: React.ReactNode }) {
-  const id = `f-${name}`
+  // Unique per instance: a page may show the same form several times (e.g. one per plan).
+  const id = `f-${name}-${useId()}`
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -133,28 +137,92 @@ export function Checkbox({ label, name, defaultChecked }: { label: string; name:
   )
 }
 
-/** Creating a client: on success, the secret key once and a link to the new client. */
-export function NewClientForm({ action }: { action: Action }) {
+/** Adding a website to a client: on success, the secret key once and a link to the new website. */
+export function NewWebsiteForm({ action }: { action: Action }) {
   return (
     <ActionForm
       action={action}
-      submitLabel="Create client"
+      submitLabel="Add website"
       pendingLabel="Checking the website and creating…"
       successExtra={(s) =>
         s.projectId ? (
           <p>
-            <Link href={`/clients/${s.projectId}`}>Open the client →</Link>
+            <Link href={`/websites/${s.projectId}`}>Open the website →</Link>
           </p>
         ) : null
       }
     >
       <div className="form-grid">
         <Field label="Name" name="name" required />
-        <Field label="Website URL" name="websiteUrl" type="url" placeholder="https://www.example.com" required help="One primary website. Only public http(s) addresses are accepted." />
-        <Field label="Contact name (optional)" name="contactName" />
-        <Field label="Contact email (optional)" name="contactEmail" type="email" />
+        <Field label="Website URL" name="websiteUrl" type="url" placeholder="https://www.example.com" required help="Only public http(s) addresses are accepted." />
+        <Field label="Technical contact name (optional)" name="contactName" />
+        <Field label="Technical contact email (optional)" name="contactEmail" type="email" />
       </div>
       <Checkbox label="Also crawl subdomains of this site" name="includeSubdomains" />
+    </ActionForm>
+  )
+}
+
+type ClientValues = Partial<Client>
+
+/** Client details, plan and plan overrides. Empty override fields mean "use the plan's value". */
+export function ClientForm({ action, plans, client, submitLabel }: { action: Action; plans: Plan[]; client?: ClientValues; submitLabel: string }) {
+  const o = client?.overrides
+  return (
+    <ActionForm
+      action={action}
+      submitLabel={submitLabel}
+      successExtra={(s) =>
+        s.clientId ? (
+          <p>
+            <Link href={`/clients/${s.clientId}`}>Open the client →</Link>
+          </p>
+        ) : null
+      }
+    >
+      <div className="form-grid">
+        <Field label="Name" name="name" defaultValue={client?.name} required />
+        <Field label="Company name (optional)" name="companyName" defaultValue={client?.companyName} />
+        <Field label="Contact name (optional)" name="contactName" defaultValue={client?.contactName} />
+        <Field label="Contact email (optional)" name="contactEmail" type="email" defaultValue={client?.contactEmail} />
+        <Field label="Contact phone (optional)" name="contactPhone" defaultValue={client?.contactPhone} />
+        <Select label="Plan" name="planId" defaultValue={String(client?.plan?.id ?? plans[0]?.id ?? '')} options={plans.map((p) => [String(p.id), p.name])} />
+      </div>
+      <details>
+        <summary>Override the plan&apos;s limits for this client</summary>
+        <div className="form-grid">
+          <Field label="Searches per month" name="monthlySearches" type="number" min={0} defaultValue={o?.monthlySearches} />
+          <Field label="Tokens per month" name="monthlyTokens" type="number" min={0} defaultValue={o?.monthlyTokens} />
+          <Field label="Websites" name="maxWebsites" type="number" min={1} defaultValue={o?.maxWebsites} />
+          <Field label="Pages per website" name="maxPagesPerWebsite" type="number" min={1} defaultValue={o?.maxPagesPerWebsite} />
+          <Field label="Shortest recrawl interval (hours)" name="minRecrawlHours" type="number" min={1} defaultValue={o?.minRecrawlHours} />
+          <Field label="Allowed answer models" name="allowedChatModels" defaultValue={o?.allowedChatModels?.join(', ')} help="Comma-separated. Empty: the plan's list." />
+        </div>
+      </details>
+    </ActionForm>
+  )
+}
+
+/** A plan's limits. Empty number fields mean unlimited. */
+export function PlanForm({ action, plan, submitLabel }: { action: Action; plan?: Plan; submitLabel: string }) {
+  return (
+    <ActionForm action={action} submitLabel={submitLabel}>
+      <div className="form-grid">
+        <Field label="Code" name="code" defaultValue={plan?.code} required help="Lowercase letters, digits, dashes." />
+        <Field label="Name" name="name" defaultValue={plan?.name} required />
+        <Field label="Searches per month" name="monthlySearches" type="number" min={0} defaultValue={plan?.monthlySearches} help="Empty: unlimited" />
+        <Field label="Tokens per month" name="monthlyTokens" type="number" min={0} defaultValue={plan?.monthlyTokens} help="Empty: unlimited" />
+        <Field label="Websites" name="maxWebsites" type="number" min={1} defaultValue={plan?.maxWebsites} help="Empty: unlimited" />
+        <Field label="Pages per website" name="maxPagesPerWebsite" type="number" min={1} defaultValue={plan?.maxPagesPerWebsite} help="Empty: the server's limit" />
+        <Field label="Shortest recrawl interval (hours)" name="minRecrawlHours" type="number" min={1} defaultValue={plan?.minRecrawlHours ?? 24} required />
+        <Field label="Allowed answer models" name="allowedChatModels" defaultValue={plan?.allowedChatModels.join(', ')} help="Comma-separated. Empty: the platform default only." />
+        <Select label="Over the monthly quota" name="overQuota" defaultValue={plan?.overQuota ?? 'reject'} options={[['reject', 'Refuse searches'], ['throttle', 'Keep serving a few a minute']]} />
+        <Field label="Throttled searches per minute" name="throttlePerMinute" type="number" min={1} max={60} defaultValue={plan?.throttlePerMinute ?? 2} required />
+        <Field label="Secret key requests per minute" name="keyRpmSecret" type="number" min={1} defaultValue={plan?.keyRpmSecret ?? 60} required />
+        <Field label="Browser key requests per minute" name="keyRpmBrowser" type="number" min={1} defaultValue={plan?.keyRpmBrowser ?? 20} required />
+        <Field label="Alert at (% of quota)" name="softAlertPct" type="number" min={1} max={100} defaultValue={plan?.softAlertPct ?? 80} required />
+      </div>
+      {plan ? <Checkbox label="Archived (no new clients can choose it)" name="archived" defaultChecked={!!plan.archivedAt} /> : null}
     </ActionForm>
   )
 }

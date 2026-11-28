@@ -12,10 +12,11 @@ import type { SearchResult } from '@/lib/schemas'
  * component only; they are never put in a URL, a cookie or a log.
  */
 
-export type ActionState = { ok?: boolean; error?: string; message?: string; secret?: string; secretLabel?: string; projectId?: string }
+export type ActionState = { ok?: boolean; error?: string; message?: string; secret?: string; secretLabel?: string; projectId?: string; clientId?: string }
 export type PlaygroundState = { error?: string; query?: string; result?: SearchResult }
 
 const projectId = z.uuid()
+const clientId = z.uuid()
 const numericId = z.string().regex(/^\d{1,18}$/)
 const text = (max: number) => z.string().trim().max(max)
 const optionalNumber = (min: number, max: number, int = true) =>
@@ -43,9 +44,149 @@ async function run<T>(fn: () => Promise<T>, onOk: (r: T) => ActionState, revalid
   }
 }
 
-// --- clients -------------------------------------------------------------------------------------------------------
+// --- clients (companies) -------------------------------------------------------------------------------------------
 
-const newClientSchema = z.object({
+const nullableInt = (min: number, max: number) => optionalNumber(min, max).transform((v) => v ?? null)
+
+const clientFormSchema = z.object({
+  name: text(200).min(1, 'is required'),
+  companyName: text(200),
+  contactName: text(200),
+  contactEmail: z.union([z.literal(''), z.email()]),
+  contactPhone: text(40),
+  planId: z.coerce.number().int().min(1, 'choose a plan'),
+  monthlySearches: nullableInt(0, 1_000_000_000),
+  monthlyTokens: nullableInt(0, 1e12),
+  maxWebsites: nullableInt(1, 10_000),
+  maxPagesPerWebsite: nullableInt(1, 1_000_000),
+  minRecrawlHours: nullableInt(1, 8760),
+  allowedChatModels: text(2000),
+})
+
+function clientBody(fd: FormData): { body?: Record<string, unknown>; error?: ActionState } {
+  const parsed = clientFormSchema.safeParse(Object.fromEntries(Object.keys(clientFormSchema.shape).map((k) => [k, field(fd, k)])))
+  if (!parsed.success) return { error: invalid(parsed.error) }
+  const v = parsed.data
+  const models = v.allowedChatModels
+    .split(/[\n,]+/)
+    .map((m) => m.trim())
+    .filter(Boolean)
+  return {
+    body: {
+      name: v.name,
+      companyName: v.companyName || null,
+      contactName: v.contactName || null,
+      contactEmail: v.contactEmail || null,
+      contactPhone: v.contactPhone || null,
+      planId: v.planId,
+      monthlySearches: v.monthlySearches,
+      monthlyTokens: v.monthlyTokens,
+      maxWebsites: v.maxWebsites,
+      maxPagesPerWebsite: v.maxPagesPerWebsite,
+      minRecrawlHours: v.minRecrawlHours,
+      allowedChatModels: models.length ? models : null,
+    },
+  }
+}
+
+export async function createClientAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { body, error } = clientBody(fd)
+  if (!body) return error!
+  return run(
+    () => api.createClient(body),
+    (r) => ({ ok: true, clientId: r.client.clientId, message: `Client created as pending. Add its websites, then activate it when it should go live.` }),
+    '/clients',
+  )
+}
+
+export async function updateClientAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!clientId.safeParse(id).success) return { error: 'Invalid client.' }
+  const { body, error } = clientBody(fd)
+  if (!body) return error!
+  return run(() => api.updateClient(id, body), () => ({ ok: true, message: 'Client saved.' }), `/clients/${id}`)
+}
+
+export async function clientStatusAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!clientId.safeParse(id).success) return { error: 'Invalid client.' }
+  const parsed = z
+    .object({ status: z.enum(['active', 'inactive', 'suspended']), reason: text(500) })
+    .safeParse({ status: field(fd, 'status'), reason: field(fd, 'reason') })
+  if (!parsed.success) return invalid(parsed.error)
+  if (parsed.data.status === 'suspended' && parsed.data.reason.length < 3) return { error: 'reason: required to suspend a client' }
+  return run(
+    () => api.setClientStatus(id, parsed.data.status, parsed.data.reason || undefined),
+    (r) => ({ ok: true, message: `Client is now ${r.client.status}.` }),
+    `/clients/${id}`,
+  )
+}
+
+export async function deleteClientAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!clientId.safeParse(id).success) return { error: 'Invalid client.' }
+  const parsed = z.object({ confirmName: z.string().min(1, 'type the client name to confirm'), graceDays: optionalNumber(0, 90) }).safeParse({
+    confirmName: field(fd, 'confirmName'),
+    graceDays: field(fd, 'graceDays'),
+  })
+  if (!parsed.success) return invalid(parsed.error)
+  return run(
+    () => api.deleteClient(id, { confirmName: parsed.data.confirmName, graceDays: parsed.data.graceDays ?? 7 }),
+    (r) => ({ ok: true, message: `Client and its websites scheduled for deletion. Data is kept until ${r.client.hardDeleteAfter ?? 'the grace period ends'}; it can be restored until then.` }),
+    `/clients/${id}`,
+  )
+}
+
+export async function restoreClientAction(id: string): Promise<void> {
+  if (!clientId.safeParse(id).success) return
+  await api.restoreClient(id)
+  revalidatePath(`/clients/${id}`, 'layout')
+}
+
+// --- plans ---------------------------------------------------------------------------------------------------------
+
+const planFormSchema = z.object({
+  code: z.string().trim().regex(/^[a-z0-9-]{2,40}$/, 'lowercase letters, digits and dashes'),
+  name: text(100).min(1, 'is required'),
+  monthlySearches: nullableInt(0, 1_000_000_000),
+  monthlyTokens: nullableInt(0, 1e12),
+  maxWebsites: nullableInt(1, 10_000),
+  maxPagesPerWebsite: nullableInt(1, 1_000_000),
+  minRecrawlHours: z.coerce.number().int().min(1).max(8760),
+  allowedChatModels: text(2000),
+  overQuota: z.enum(['reject', 'throttle']),
+  throttlePerMinute: z.coerce.number().int().min(1).max(60),
+  keyRpmSecret: z.coerce.number().int().min(1).max(100_000),
+  keyRpmBrowser: z.coerce.number().int().min(1).max(100_000),
+  softAlertPct: z.coerce.number().int().min(1).max(100),
+})
+
+function planBody(fd: FormData): { body?: Record<string, unknown>; error?: ActionState } {
+  const parsed = planFormSchema.safeParse(Object.fromEntries(Object.keys(planFormSchema.shape).map((k) => [k, field(fd, k)])))
+  if (!parsed.success) return { error: invalid(parsed.error) }
+  return {
+    body: {
+      ...parsed.data,
+      allowedChatModels: parsed.data.allowedChatModels
+        .split(/[\n,]+/)
+        .map((m) => m.trim())
+        .filter(Boolean),
+    },
+  }
+}
+
+export async function createPlanAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { body, error } = planBody(fd)
+  if (!body) return error!
+  return run(() => api.createPlan(body), (r) => ({ ok: true, message: `Plan ${r.plan.name} created.` }), '/plans')
+}
+
+export async function updatePlanAction(id: number, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { body, error } = planBody(fd)
+  if (!body) return error!
+  return run(() => api.updatePlan(id, { ...body, archived: fd.get('archived') === 'on' }), () => ({ ok: true, message: 'Plan saved. Clients on it use the new limits from their next check.' }), '/plans')
+}
+
+// --- websites ------------------------------------------------------------------------------------------------------
+
+const newWebsiteSchema = z.object({
   name: text(200).min(1, 'is required'),
   websiteUrl: text(2048).min(1, 'is required'),
   contactName: text(200),
@@ -53,8 +194,9 @@ const newClientSchema = z.object({
   includeSubdomains: checkbox,
 })
 
-export async function createClientAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const parsed = newClientSchema.safeParse({
+export async function createWebsiteAction(owner: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!clientId.safeParse(owner).success) return { error: 'Invalid client.' }
+  const parsed = newWebsiteSchema.safeParse({
     name: field(fd, 'name'),
     websiteUrl: field(fd, 'websiteUrl'),
     contactName: field(fd, 'contactName'),
@@ -64,9 +206,9 @@ export async function createClientAction(_prev: ActionState, fd: FormData): Prom
   if (!parsed.success) return invalid(parsed.error)
   const v = parsed.data
   return run(
-    () => api.createClient({ name: v.name, websiteUrl: v.websiteUrl, contactName: v.contactName || null, contactEmail: v.contactEmail || null, includeSubdomains: v.includeSubdomains }),
-    (r) => ({ ok: true, projectId: r.client.projectId, secret: r.secret, secretLabel: 'Secret API key', message: `Client created. The first crawl of ${r.client.websiteUrl} has been queued.` }),
-    '/clients',
+    () => api.createWebsite(owner, { name: v.name, websiteUrl: v.websiteUrl, contactName: v.contactName || null, contactEmail: v.contactEmail || null, includeSubdomains: v.includeSubdomains }),
+    (r) => ({ ok: true, projectId: r.website.projectId, secret: r.secret, secretLabel: 'Secret API key', message: `Website added. The first crawl of ${r.website.websiteUrl} has been queued.` }),
+    `/clients/${owner}`,
   )
 }
 
@@ -96,8 +238,8 @@ const settingsSchema = z.object({
 
 const compact = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== ''))
 
-export async function updateClientAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+export async function updateWebsiteAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   const raw = Object.fromEntries([...Object.keys(settingsSchema.shape)].map((k) => [k, k === 'includeSubdomains' || k === 'storeAnswers' ? fd.get(k) : field(fd, k)]))
   const parsed = settingsSchema.safeParse(raw)
   if (!parsed.success) return invalid(parsed.error)
@@ -118,33 +260,33 @@ export async function updateClientAction(id: string, _prev: ActionState, fd: For
     retrievalConfig: compact({ similarityThreshold: v.similarityThreshold, topK: v.topK, perDocumentLimit: v.perDocumentLimit }),
     indexingConfig: compact({ maxPages: v.maxPages, maxDepth: v.maxDepth, recrawlIntervalHours: v.recrawlIntervalHours, missThreshold: v.missThreshold, textSearchConfig: v.textSearchConfig || undefined }),
   }
-  return run(() => api.updateClient(id, body), () => ({ ok: true, message: 'Settings saved.' }), `/clients/${id}`)
+  return run(() => api.updateWebsite(id, body), () => ({ ok: true, message: 'Settings saved.' }), `/websites/${id}`)
 }
 
-export async function clientStatusAction(id: string, action: 'activate' | 'deactivate' | 'restore'): Promise<void> {
+export async function websiteStatusAction(id: string, action: 'activate' | 'deactivate' | 'restore'): Promise<void> {
   if (!projectId.safeParse(id).success) return
-  await api.clientAction(id, action)
-  revalidatePath(`/clients/${id}`, 'layout')
+  await api.websiteAction(id, action)
+  revalidatePath(`/websites/${id}`, 'layout')
 }
 
-export async function deleteClientAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
-  const parsed = z.object({ confirmName: z.string().min(1, 'type the client name to confirm'), graceDays: optionalNumber(0, 90) }).safeParse({
+export async function deleteWebsiteAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  const parsed = z.object({ confirmName: z.string().min(1, 'type the website name to confirm'), graceDays: optionalNumber(0, 90) }).safeParse({
     confirmName: field(fd, 'confirmName'),
     graceDays: field(fd, 'graceDays'),
   })
   if (!parsed.success) return invalid(parsed.error)
   return run(
-    () => api.deleteClient(id, { confirmName: parsed.data.confirmName, graceDays: parsed.data.graceDays ?? 7 }),
-    (r) => ({ ok: true, message: `Scheduled for deletion. Data is kept until ${r.client.hardDeleteAfter ?? 'the grace period ends'}; it can be restored until then.` }),
-    `/clients/${id}`,
+    () => api.deleteWebsite(id, { confirmName: parsed.data.confirmName, graceDays: parsed.data.graceDays ?? 7 }),
+    (r) => ({ ok: true, message: `Scheduled for deletion. Data is kept until ${r.website.hardDeleteAfter ?? 'the grace period ends'}; it can be restored until then.` }),
+    `/websites/${id}`,
   )
 }
 
 // --- keys and origins ----------------------------------------------------------------------------------------------
 
 export async function createCredentialAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   const parsed = z
     .object({ kind: z.enum(['secret', 'publishable']), label: text(100), expiresAt: z.string().trim() })
     .safeParse({ kind: field(fd, 'kind'), label: field(fd, 'label'), expiresAt: field(fd, 'expiresAt') })
@@ -154,72 +296,72 @@ export async function createCredentialAction(id: string, _prev: ActionState, fd:
   return run(
     () => api.createCredential(id, { kind: parsed.data.kind, label: parsed.data.label || undefined, expiresAt: expires?.toISOString() }),
     (r) => ({ ok: true, secret: r.secret, secretLabel: r.credential.kind === 'secret' ? 'New secret key' : 'New publishable key' }),
-    `/clients/${id}/security`,
+    `/websites/${id}/security`,
   )
 }
 
 /** The key comes from the form, so one form outside the key table survives the table's refresh with the new secret. */
 export async function rotateCredentialAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const credentialId = field(fd, 'credentialId')
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   if (!numericId.safeParse(credentialId).success) return { error: 'Choose the key to rotate.' }
   const parsed = optionalNumber(0, 168).safeParse(field(fd, 'overlapHours'))
   if (!parsed.success) return invalid(parsed.error)
   return run(
     () => api.rotateCredential(credentialId, parsed.data ?? 24),
     (r) => ({ ok: true, secret: r.secret, secretLabel: 'Replacement key', message: `The old key keeps working for ${parsed.data ?? 24} hours.` }),
-    `/clients/${id}/security`,
+    `/websites/${id}/security`,
   )
 }
 
 export async function revokeCredentialAction(id: string, credentialId: string): Promise<void> {
   if (!projectId.safeParse(id).success || !numericId.safeParse(credentialId).success) return
   await api.revokeCredential(credentialId)
-  revalidatePath(`/clients/${id}/security`)
+  revalidatePath(`/websites/${id}/security`)
 }
 
 export async function saveOriginsAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   const origins = field(fd, 'origins')
     .split(/[\n,]+/)
     .map((o) => o.trim())
     .filter(Boolean)
   if (origins.length > 50) return { error: 'At most 50 origins.' }
-  return run(() => api.setOrigins(id, origins), (r) => ({ ok: true, message: `Saved ${r.client.allowedOrigins.length} origin(s).` }), `/clients/${id}/security`)
+  return run(() => api.setOrigins(id, origins), (r) => ({ ok: true, message: `Saved ${r.website.allowedOrigins.length} origin(s).` }), `/websites/${id}/security`)
 }
 
 // --- crawler -------------------------------------------------------------------------------------------------------
 
 export async function startCrawlAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   const kind = z.enum(['full', 'incremental']).safeParse(field(fd, 'kind'))
   if (!kind.success) return invalid(kind.error)
-  return run(() => api.startCrawl(id, kind.data), () => ({ ok: true, message: 'Crawl queued. The worker starts it within a few seconds.' }), `/clients/${id}/crawler`)
+  return run(() => api.startCrawl(id, kind.data), () => ({ ok: true, message: 'Crawl queued. The worker starts it within a few seconds.' }), `/websites/${id}/crawler`)
 }
 
 export async function crawlControlAction(id: string, crawlId: string, action: 'pause' | 'resume' | 'cancel' | 'retry-failed'): Promise<void> {
   if (!projectId.safeParse(id).success || !numericId.safeParse(crawlId).success) return
   await api.crawlAction(crawlId, action)
-  revalidatePath(`/clients/${id}/crawler`)
+  revalidatePath(`/websites/${id}/crawler`)
 }
 
 // --- documents -----------------------------------------------------------------------------------------------------
 
-export async function reindexClientAction(id: string, _prev: ActionState): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
-  return run(() => api.reindexClient(id), (r) => ({ ok: true, message: `${r.documents} document(s) queued for re-indexing. Unchanged chunks keep their vectors.` }), `/clients/${id}`)
+export async function reindexWebsiteAction(id: string, _prev: ActionState): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  return run(() => api.reindexWebsite(id), (r) => ({ ok: true, message: `${r.documents} document(s) queued for re-indexing. Unchanged chunks keep their vectors.` }), `/websites/${id}`)
 }
 
 export async function reindexDocumentAction(id: string, documentId: string): Promise<void> {
   if (!projectId.safeParse(id).success || !numericId.safeParse(documentId).success) return
   await api.reindexDocument(documentId)
-  revalidatePath(`/clients/${id}/documents`, 'layout')
+  revalidatePath(`/websites/${id}/documents`, 'layout')
 }
 
 // --- CMS -----------------------------------------------------------------------------------------------------------
 
 export async function configureCmsAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   let collections: unknown
   try {
     collections = JSON.parse(field(fd, 'collections'))
@@ -238,12 +380,12 @@ export async function configureCmsAction(id: string, _prev: ActionState, fd: For
       r.webhookSecret
         ? { ok: true, secret: r.webhookSecret, secretLabel: 'Webhook secret', message: `Connected. Put the secret and the webhook URL (${r.source.webhookPath}) in the client CMS.` }
         : { ok: true, message: 'CMS settings saved.' },
-    `/clients/${id}/cms`,
+    `/websites/${id}/cms`,
   )
 }
 
 export async function testCmsAction(id: string, _prev: ActionState): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   return run(
     () => api.testCms(id),
     (results) => ({
@@ -260,25 +402,25 @@ export async function testCmsAction(id: string, _prev: ActionState): Promise<Act
 }
 
 export async function rotateWebhookSecretAction(id: string, _prev: ActionState): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
-  return run(() => api.rotateWebhookSecret(id), (r) => ({ ok: true, secret: r.webhookSecret, secretLabel: 'New webhook secret', message: 'The old secret stopped working. Update the client CMS now.' }), `/clients/${id}/cms`)
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  return run(() => api.rotateWebhookSecret(id), (r) => ({ ok: true, secret: r.webhookSecret, secretLabel: 'New webhook secret', message: "The old secret stopped working. Update the website's CMS now." }), `/websites/${id}/cms`)
 }
 
 export async function startCmsSyncAction(id: string, _prev: ActionState): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
-  return run(() => api.startCmsSync(id), () => ({ ok: true, message: 'Backfill queued.' }), `/clients/${id}/cms`)
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  return run(() => api.startCmsSync(id), () => ({ ok: true, message: 'Backfill queued.' }), `/websites/${id}/cms`)
 }
 
-export async function disconnectCmsAction(id: string, clientName: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
-  if (field(fd, 'confirmName') !== clientName) return { error: 'Type the client name exactly to confirm.' }
-  return run(() => api.disconnectCms(id), (r) => ({ ok: true, message: `Disconnected. ${r.removedDocuments} CMS document(s) removed from search.` }), `/clients/${id}/cms`)
+export async function disconnectCmsAction(id: string, websiteName: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  if (field(fd, 'confirmName') !== websiteName) return { error: 'Type the website name exactly to confirm.' }
+  return run(() => api.disconnectCms(id), (r) => ({ ok: true, message: `Disconnected. ${r.removedDocuments} CMS document(s) removed from search.` }), `/websites/${id}/cms`)
 }
 
 // --- playground ----------------------------------------------------------------------------------------------------
 
 export async function playgroundAction(id: string, _prev: PlaygroundState, fd: FormData): Promise<PlaygroundState> {
-  if (!projectId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
   const query = field(fd, 'query').trim()
   if (!query) return { error: 'Enter a question.' }
   if (query.length > 500) return { error: 'Questions can be at most 500 characters.', query }

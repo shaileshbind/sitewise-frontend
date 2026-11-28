@@ -3,13 +3,13 @@ import { ActionForm, Checkbox, Field, Select, TextArea } from '@/components/form
 import { Card, ErrorBox } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 
-import { clientStatusAction, deleteClientAction, updateClientAction } from '../../../actions'
+import { websiteStatusAction, deleteWebsiteAction, updateWebsiteAction } from '../../../actions'
 
-export default async function SettingsPage({ params }: { params: Promise<{ projectId: string }> }) {
-  const { projectId } = await params
+export default async function SettingsPage({ params }: { params: Promise<{ websiteId: string }> }) {
+  const { websiteId: projectId } = await params
   let c
   try {
-    c = await api.getClient(projectId)
+    c = await api.getWebsite(projectId)
   } catch (err) {
     return <ErrorBox message={errorMessage(err)} />
   }
@@ -19,22 +19,22 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
     <>
       {deleted ? (
         <Card title="Restore">
-          <p>This client is scheduled for deletion. Restoring it brings it back with all its data (it stays inactive until you activate it if it was inactive before).</p>
-          <form action={clientStatusAction.bind(null, projectId, 'restore')}>
-            <SubmitButton>Restore client</SubmitButton>
+          <p>This website is scheduled for deletion. Restoring it brings it back with all its data (it stays inactive until you activate it if it was inactive before).</p>
+          <form action={websiteStatusAction.bind(null, projectId, 'restore')}>
+            <SubmitButton>Restore website</SubmitButton>
           </form>
         </Card>
       ) : (
         <>
-          <Card title="Client settings">
-            <ActionForm action={updateClientAction.bind(null, projectId)} submitLabel="Save settings" pendingLabel="Saving…">
+          <Card title="Website settings">
+            <ActionForm action={updateWebsiteAction.bind(null, projectId)} submitLabel="Save settings" pendingLabel="Saving…">
               <input type="hidden" name="originalWebsiteUrl" value={c.websiteUrl} />
-              <h3>Client</h3>
+              <h3>Website</h3>
               <div className="form-grid">
                 <Field label="Name" name="name" defaultValue={c.name} required />
                 <Field label="Website URL" name="websiteUrl" type="url" defaultValue={c.websiteUrl} required help="Changing it re-checks the address." />
-                <Field label="Contact name" name="contactName" defaultValue={c.contactName} />
-                <Field label="Contact email" name="contactEmail" type="email" defaultValue={c.contactEmail} />
+                <Field label="Technical contact name" name="contactName" defaultValue={c.contactName} />
+                <Field label="Technical contact email" name="contactEmail" type="email" defaultValue={c.contactEmail} />
               </div>
               <Checkbox label="Also crawl subdomains" name="includeSubdomains" defaultChecked={c.includeSubdomains} />
               <Checkbox label="Store full answers in search logs (off: only redacted queries are kept)" name="storeAnswers" defaultChecked={c.storeAnswers} />
@@ -105,22 +105,22 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           <Card title="Status">
             <p style={{ marginTop: 0 }}>
               {c.status === 'active'
-                ? 'Active: keys work and crawls run. Deactivating stops every key immediately and pauses crawls; data is kept.'
+                ? 'Active: keys work and crawls run (while its client is active). Deactivating stops every key immediately and pauses crawls; data is kept.'
                 : 'Inactive: keys are refused and crawls are paused. Activating restores access (resume paused crawls from the Crawler tab).'}
             </p>
-            <form action={clientStatusAction.bind(null, projectId, c.status === 'active' ? 'deactivate' : 'activate')}>
-              <SubmitButton className={c.status === 'active' ? 'secondary' : undefined} confirm={c.status === 'active' ? 'Deactivate this client? Its keys stop working immediately.' : undefined}>
+            <form action={websiteStatusAction.bind(null, projectId, c.status === 'active' ? 'deactivate' : 'activate')}>
+              <SubmitButton className={c.status === 'active' ? 'secondary' : undefined} confirm={c.status === 'active' ? 'Deactivate this website? Its keys stop working immediately.' : undefined}>
                 {c.status === 'active' ? 'Deactivate' : 'Activate'}
               </SubmitButton>
             </form>
           </Card>
 
-          <Card title="Delete client">
+          <Card title="Delete website">
             <p className="muted" style={{ marginTop: 0 }}>
-              Keys stop working at once. After the grace period, every document, chunk, vector, crawl, log and key of this client is permanently deleted. The audit log keeps a record of the
+              Keys stop working at once. After the grace period, every document, chunk, vector, crawl, log and key of this website is permanently deleted. The audit log keeps a record of the
               deletion.
             </p>
-            <ActionForm action={deleteClientAction.bind(null, projectId)} submitLabel="Delete client" danger pendingLabel="Scheduling…">
+            <ActionForm action={deleteWebsiteAction.bind(null, projectId)} submitLabel="Delete website" danger pendingLabel="Scheduling…">
               <div className="form-grid">
                 <Field label={`Type "${c.name}" to confirm`} name="confirmName" />
                 <Field label="Grace period (days)" name="graceDays" type="number" min={0} max={90} defaultValue={7} />

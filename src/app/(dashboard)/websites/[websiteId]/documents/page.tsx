@@ -5,12 +5,12 @@ import { ActionForm } from '@/components/forms'
 import { Badge, Card, DateTime, EmptyState, ErrorBox, Pagination, Table } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 
-import { reindexClientAction, reindexDocumentAction } from '../../../actions'
+import { reindexWebsiteAction, reindexDocumentAction } from '../../../actions'
 
 const STATUSES = ['pending', 'indexed', 'superseded', 'tombstoned', 'failed']
 
-export default async function DocumentsPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ q?: string; status?: string; page?: string }> }) {
-  const { projectId } = await params
+export default async function DocumentsPage({ params, searchParams }: { params: Promise<{ websiteId: string }>; searchParams: Promise<{ q?: string; status?: string; page?: string }> }) {
+  const { websiteId: projectId } = await params
   const sp = await searchParams
   const status = STATUSES.includes(sp.status ?? '') ? sp.status : undefined
   const page = Math.max(1, Number(sp.page) || 1)
@@ -20,9 +20,9 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
   } catch (err) {
     return <ErrorBox message={errorMessage(err)} />
   }
-  const base = `/clients/${projectId}/documents`
+  const base = `/websites/${projectId}/documents`
   return (
-    <Card title={`Documents (${data.total})`} actions={<ActionForm action={reindexClientAction.bind(null, projectId)} submitLabel="Re-index all" pendingLabel="Queuing…" className="row" />}>
+    <Card title={`Documents (${data.total})`} actions={<ActionForm action={reindexWebsiteAction.bind(null, projectId)} submitLabel="Re-index all" pendingLabel="Queuing…" className="row" />}>
       <form className="filters" role="search">
         <div className="field">
           <label htmlFor="q">Search</label>

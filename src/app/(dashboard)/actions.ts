@@ -247,6 +247,7 @@ const settingsSchema = z.object({
   maxDepth: optionalNumber(0, 50),
   missThreshold: optionalNumber(1, 10),
   textSearchConfig: z.enum(['', 'simple', 'english', 'french', 'german', 'spanish', 'italian', 'portuguese', 'dutch']),
+  rendering: z.enum(['', 'static', 'auto', 'always']),
 })
 
 const compact = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== ''))
@@ -272,7 +273,14 @@ export async function updateWebsiteAction(id: string, _prev: ActionState, fd: Fo
     aiConfig: compact({ chatModel: v.chatModel || undefined, temperature: v.temperature, maxAnswerTokens: v.maxAnswerTokens, extraInstructions: v.extraInstructions || undefined }),
     retrievalConfig: compact({ similarityThreshold: v.similarityThreshold, topK: v.topK, perDocumentLimit: v.perDocumentLimit }),
     // The schedule, sitemaps, subdomains and exclusions are kept by the backend (they're saved on the Crawler tab).
-    indexingConfig: compact({ maxPages: v.maxPages, maxDepth: v.maxDepth, missThreshold: v.missThreshold, textSearchConfig: v.textSearchConfig || undefined }),
+    indexingConfig: compact({
+      maxPages: v.maxPages,
+      maxDepth: v.maxDepth,
+      missThreshold: v.missThreshold,
+      textSearchConfig: v.textSearchConfig || undefined,
+      // Static is the default, so it isn't stored.
+      rendering: v.rendering === 'static' ? undefined : v.rendering || undefined,
+    }),
   }
   return run(() => api.updateWebsite(id, body), () => ({ ok: true, message: 'Settings saved.' }), `/websites/${id}`)
 }

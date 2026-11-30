@@ -184,10 +184,13 @@ test.describe('a client and its website from creation to deletion', () => {
     await page.goto(`${clientPath}/settings`)
     await page.getByLabel('Monthly searches').fill('250')
     await page.getByLabel('Extra instructions (optional)').fill('Answer in a friendly tone.')
+    await expect(page.getByLabel('JavaScript rendering')).toHaveValue('static')
+    await page.getByLabel('JavaScript rendering').selectOption('auto')
     await page.getByRole('button', { name: 'Save settings' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible()
     await page.reload()
     await expect(page.getByLabel('Monthly searches')).toHaveValue('250')
+    await expect(page.getByLabel('JavaScript rendering')).toHaveValue('auto')
 
     await page.getByRole('button', { name: 'Deactivate' }).click()
     await expect(page.getByRole('button', { name: 'Activate' })).toBeVisible()

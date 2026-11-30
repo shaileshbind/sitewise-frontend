@@ -120,6 +120,7 @@ export default async function CrawlerPage({ params, searchParams }: { params: Pr
           <ProgressBar done={selected.processed} total={selected.total} label="Crawl progress" />
           <p className="small-text muted">
             {selected.total} discovered · {selected.processed} processed · {selected.unchanged} unchanged · {selected.skipped} skipped · {selected.failed} failed
+            {selected.rendered ? ` · ${selected.rendered} rendered with JavaScript` : ''}
             {selected.frontierTruncated ? ` · stopped discovering at the ${selected.maxPages}-page limit` : ''}
           </p>
           {selected.error ? <p className="alert">{selected.error}</p> : null}
@@ -162,6 +163,7 @@ export default async function CrawlerPage({ params, searchParams }: { params: Pr
                       <td className="wrap">{u.url}</td>
                       <td>
                         <Badge value={u.status} />
+                        {u.rendered ? <span className="muted small-text"> · rendered</span> : null}
                       </td>
                       <td>{u.httpStatus ?? '—'}</td>
                       <td>{u.depth}</td>

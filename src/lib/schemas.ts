@@ -44,6 +44,7 @@ export const websiteSchema = z.object({
     textSearchConfig: z.string().optional(),
     sitemapUrls: z.array(z.string()).optional(),
     allowedSubdomains: z.array(z.string()).optional(),
+    rendering: z.enum(['static', 'auto', 'always']).optional(),
   }),
   retrievalConfig: z.object({ similarityThreshold: z.number().optional(), topK: z.number().optional(), perDocumentLimit: z.number().optional() }),
   quotaMonthlyRequests: z.number().nullable(),
@@ -234,6 +235,7 @@ export const crawlSchema = z.object({
   unchanged: z.number(),
   failed: z.number(),
   skipped: z.number(),
+  rendered: z.number().default(0),
   startedAt: nullableIso,
   finishedAt: nullableIso,
   error: z.string().nullable(),
@@ -253,6 +255,7 @@ export const frontierRowSchema = z.object({
   documentId: z.string().nullable(),
   error: z.string().nullable(),
   discoveredFrom: z.string(),
+  rendered: z.boolean().default(false),
   updatedAt: iso,
 })
 

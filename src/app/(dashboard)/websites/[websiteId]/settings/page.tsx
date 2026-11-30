@@ -103,6 +103,17 @@ export default async function SettingsPage({ params }: { params: Promise<{ websi
                     ['dutch', 'Dutch'],
                   ]}
                 />
+                <Select
+                  label="JavaScript rendering"
+                  name="rendering"
+                  defaultValue={c.indexingConfig.rendering ?? 'static'}
+                  options={[
+                    ['static', 'Off: read pages as the server sends them'],
+                    ['auto', 'Automatic: render pages that have almost no text without it'],
+                    ['always', 'Always: render every page that has scripts'],
+                  ]}
+                  help="For sites built in the browser (React, Vue or Angular without server rendering). Slower than reading the HTML. The page's scripts run in the crawler's browser, which can only load scripts and data from public addresses."
+                />
               </div>
             </ActionForm>
           </Card>

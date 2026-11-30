@@ -57,11 +57,14 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
           </span>
         }
         actions={
-          !deleted && !atLimit ? (
-            <Link href={`/clients/${clientId}/websites/new`} className="button">
-              Add website
-            </Link>
-          ) : null
+          <>
+            <Link href={`/clients/${clientId}/analytics`}>Analytics →</Link>
+            {!deleted && !atLimit ? (
+              <Link href={`/clients/${clientId}/websites/new`} className="button">
+                Add website
+              </Link>
+            ) : null}
+          </>
         }
       />
       <p className="muted">{STATUS_HELP[client.status]}</p>

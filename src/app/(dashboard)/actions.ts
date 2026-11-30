@@ -556,3 +556,46 @@ export async function playgroundAction(id: string, _prev: PlaygroundState, fd: F
     return { query, error: errorMessage(err) }
   }
 }
+
+// --- analytics and model prices --------------------------------------------------------------------------------------
+
+export async function refreshAnalyticsAction(_prev: ActionState): Promise<ActionState> {
+  return run(
+    () => api.refreshAnalytics(),
+    () => ({ ok: true, message: 'Analytics recomputed for today and yesterday.' }),
+    '/',
+  )
+}
+
+const usdPer1M = z
+  .string()
+  .min(1, 'is required')
+  .transform(Number)
+  .pipe(z.number('must be a number').min(0).max(1000))
+const priceRow = z.object({
+  provider: text(50).min(1, 'is required'),
+  model: text(200).min(1, 'is required'),
+  effectiveFrom: z.iso.date('must be a date'),
+  inputUsdPer1M: usdPer1M,
+  outputUsdPer1M: usdPer1M,
+})
+
+/** One row per index; rows marked for removal, and spare rows with no date or price entered, are left out. */
+export async function saveModelPricesAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const col = (name: string) => fd.getAll(name).map((v) => v.toString().trim())
+  const [providers, models, dates, inputs, outputs] = ['provider', 'model', 'effectiveFrom', 'inputUsdPer1M', 'outputUsdPer1M'].map(col)
+  const removed = new Set(col('remove'))
+  const rows: z.infer<typeof priceRow>[] = []
+  for (let i = 0; i < providers!.length; i++) {
+    const raw = { provider: providers![i], model: models![i], effectiveFrom: dates![i], inputUsdPer1M: inputs![i], outputUsdPer1M: outputs![i] }
+    if (removed.has(String(i)) || (!raw.effectiveFrom && !raw.inputUsdPer1M && !raw.outputUsdPer1M)) continue
+    const parsed = priceRow.safeParse(raw)
+    if (!parsed.success) return { error: `Row ${i + 1}: ${parsed.error.issues.map((x) => `${x.path.join('.')} ${x.message}`).join('; ')}` }
+    rows.push(parsed.data)
+  }
+  return run(
+    () => api.setModelPrices(rows),
+    (r) => ({ ok: true, message: r.repricedFrom ? `Saved. Daily costs from ${r.repricedFrom} were recalculated.` : 'No changes.' }),
+    '/settings',
+  )
+}

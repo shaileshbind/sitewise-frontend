@@ -36,6 +36,16 @@ const qs = (params: Record<string, string | number | undefined>) => {
 export const api = {
   overview: () => call('GET', '/api/admin/v1/overview', s.overviewSchema),
 
+  // Analytics (daily roll-ups) and model prices
+  platformAnalytics: (days: number) => call('GET', `/api/admin/v1/analytics/overview${qs({ days })}`, s.platformAnalyticsSchema),
+  refreshAnalytics: () => call('POST', '/api/admin/v1/analytics/refresh', z.object({ rows: z.number(), refreshedAt: z.string() })),
+  clientAnalytics: (id: string, days: number) => call('GET', `${c(id)}/analytics${qs({ days })}`, s.clientAnalyticsSchema),
+  websiteAnalytics: (id: string, days: number, keyId?: string) => call('GET', `${p(id)}/analytics${qs({ days, keyId })}`, s.websiteAnalyticsSchema),
+  questions: (id: string, days?: number) => call('GET', `${p(id)}/questions${qs({ days })}`, s.questionsSchema),
+  health: (id: string) => call('GET', `${p(id)}/health`, s.healthSchema),
+  modelPrices: () => call('GET', '/api/admin/v1/settings/model-prices', s.modelPricesSchema),
+  setModelPrices: (prices: unknown[]) => call('PUT', '/api/admin/v1/settings/model-prices', s.modelPricesSchema, { prices }),
+
   // Clients (companies)
   listClients: (q: { status?: string; q?: string; planId?: number; page?: number }) =>
     call('GET', `/api/admin/v1/clients${qs({ ...q, pageSize: 25 })}`, z.object({ items: z.array(s.clientSchema), total: z.number(), page: z.number(), pageSize: z.number() })),

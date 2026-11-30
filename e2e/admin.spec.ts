@@ -275,3 +275,63 @@ test('pages: versions, Markdown download and exclusion rules', async ({ page }) 
   await expect(page.getByRole('main').getByRole('alert').filter({ hasText: 'Not a page URL or a path' })).toBeVisible()
 })
 
+
+test('analytics: charts with a table view, keyboard reading, website analytics and health', async ({ page }) => {
+  await signIn(page)
+  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible()
+  await page.getByRole('link', { name: 'Last 7 days' }).click()
+  await expect(page).toHaveURL(/\?days=7$/)
+  await expect(page.getByRole('link', { name: 'Last 7 days' })).toHaveAttribute('aria-current', 'true')
+
+  // Every chart has a table twin with one row per day.
+  const searches = page.locator('figure.chart', { hasText: 'Searches' }).first()
+  await searches.getByText('Table view').click()
+  await expect(searches.getByRole('table', { name: 'Searches' }).locator('tbody tr')).toHaveCount(7)
+
+  // Keyboard: focus the plot and step through the days; the readout lists every series.
+  const plot = searches.locator('.chart-plot')
+  await plot.focus()
+  await page.keyboard.press('Home')
+  await expect(searches.locator('.chart-tip')).toContainText('Answered')
+  await expect(searches.locator('.chart-tip')).toContainText('All searches')
+  await page.keyboard.press('Escape')
+  await expect(searches.locator('.chart-tip')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Refresh now' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /recomputed|less than a minute/ }).or(page.getByRole('alert').filter({ hasText: 'less than a minute' }))).toBeVisible()
+
+  await page.goto('/websites?q=Harbor')
+  const site = page.getByRole('table', { name: 'Websites' }).locator('tbody tr td:first-child a', { hasText: /^Harbor Bakery \(demo\)$/ })
+  test.skip((await site.count()) === 0, 'Run `npm run seed:demo` in backend/ first.')
+  await site.click()
+  await page.getByRole('link', { name: 'Analytics' }).click()
+  await expect(page.getByRole('heading', { name: 'Index health' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Questions' })).toBeVisible()
+  await expect(page.getByLabel('Key', { exact: true })).toBeVisible()
+})
+
+test('model prices: add a price, see it listed, then remove it', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Model prices' })).toBeVisible()
+  const model = `e2e-model-${Date.now()}`
+  const rows = page.getByRole('table', { name: 'Model prices' }).locator('tbody tr')
+  const spare = rows.last()
+  await spare.getByLabel(/provider$/).fill('bedrock')
+  await spare.getByLabel(/model$/).fill(model)
+  await spare.getByLabel(/effective from$/).fill('2020-01-01')
+  await spare.getByLabel(/input price$/).fill('0.25')
+  await spare.getByLabel(/output price$/).fill('1.25')
+  await page.getByRole('button', { name: 'Save prices' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /Saved/ })).toBeVisible()
+
+  await page.reload()
+  const saved = page.getByRole('table', { name: 'Model prices' }).locator('tbody tr').filter({ has: page.locator(`input[value="${model}"]`) })
+  await expect(saved).toHaveCount(1)
+  await expect(saved.getByLabel(/input price$/)).toHaveValue('0.25')
+  await saved.getByLabel(/^Remove row/).check()
+  await page.getByRole('button', { name: 'Save prices' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /Saved|No changes/ })).toBeVisible()
+  await page.reload()
+  await expect(page.locator(`input[value="${model}"]`)).toHaveCount(0)
+})

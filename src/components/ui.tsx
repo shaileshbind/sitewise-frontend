@@ -140,10 +140,10 @@ export function Pagination({ basePath, params, page, pageSize, total }: { basePa
   )
 }
 
-export function Table({ children, caption }: { children: React.ReactNode; caption: string }) {
+export function Table({ children, caption, className }: { children: React.ReactNode; caption: string; className?: string }) {
   return (
     <div className="table-wrap">
-      <table>
+      <table className={className}>
         <caption className="sr-only">{caption}</caption>
         {children}
       </table>

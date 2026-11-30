@@ -302,9 +302,12 @@ export const indexStatusSchema = z.object({
 const usageSchema = z.object({
   period: z.string(),
   requests: z.number(),
+  /** Reported by the provider. */
   inputTokens: z.number(),
   outputTokens: z.number(),
-  byKind: z.record(z.string(), z.object({ requests: z.number(), inputTokens: z.number(), outputTokens: z.number() })),
+  /** Our estimate where the provider reported none (shown with "≈"). */
+  estimatedInputTokens: z.number(),
+  byKind: z.record(z.string(), z.object({ requests: z.number(), inputTokens: z.number(), outputTokens: z.number(), estimatedInputTokens: z.number() })),
   estimatedCostUsd: z.number(),
 })
 
@@ -426,3 +429,91 @@ export const searchResultSchema = z.object({
 export type SearchResult = z.infer<typeof searchResultSchema>
 
 export const spaceSchema = z.object({ id: z.number(), provider: z.string(), model: z.string(), dimensions: z.number(), status: z.string() })
+
+// --- analytics (Phase 7) --------------------------------------------------------------------------------------------
+
+const searchesSchema = z.object({ answered: z.number(), noAnswer: z.number(), errors: z.number(), total: z.number() })
+const tokensSchema = z.object({ requests: z.number(), input: z.number(), output: z.number(), estimatedInput: z.number(), unreportedRequests: z.number() })
+const figuresSchema = z.object({
+  searches: searchesSchema,
+  feedback: z.object({ up: z.number(), down: z.number() }),
+  latency: z.object({ p50Ms: z.number().nullable(), p95Ms: z.number().nullable() }),
+  tokens: tokensSchema,
+  costUsd: z.number(),
+})
+export type Figures = z.infer<typeof figuresSchema>
+const daySchema = figuresSchema.extend({ day: z.string() })
+export type DayFigures = z.infer<typeof daySchema>
+const breakdownSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  detail: z.string().nullable(),
+  searches: searchesSchema,
+  feedback: z.object({ up: z.number(), down: z.number() }),
+  tokens: tokensSchema,
+  costUsd: z.number(),
+})
+export type BreakdownRow = z.infer<typeof breakdownSchema>
+const byKindSchema = z.object({ kind: z.string(), via: z.string(), provider: z.string(), model: z.string(), tokens: tokensSchema, costUsd: z.number() })
+export type KindRow = z.infer<typeof byKindSchema>
+const seriesSchema = z.object({ range: z.object({ from: z.string(), to: z.string() }), days: z.array(daySchema), totals: figuresSchema, byKind: z.array(byKindSchema) })
+
+export const platformAnalyticsSchema = seriesSchema.extend({
+  byClient: z.array(breakdownSchema),
+  byWebsite: z.array(breakdownSchema),
+  problems: z.array(z.object({ websiteId: z.string(), name: z.string(), host: z.string(), clientId: z.string(), clientName: z.string().nullable(), problems: z.array(z.string()) })),
+})
+export const clientAnalyticsSchema = seriesSchema.extend({ byWebsite: z.array(breakdownSchema), byKey: z.array(breakdownSchema) })
+export const websiteAnalyticsSchema = seriesSchema.extend({ keyId: z.string().nullable(), byKey: z.array(breakdownSchema) })
+
+const questionSchema = z.object({ question: z.string(), asked: z.number(), answered: z.number(), noAnswer: z.number(), disliked: z.number(), lastAskedAt: z.string() })
+export type QuestionRow = z.infer<typeof questionSchema>
+export const questionsSchema = z.object({ days: z.number(), retentionDays: z.number(), top: z.array(questionSchema), unanswered: z.array(questionSchema) })
+
+const healthPageSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  title: z.string().nullable(),
+  status: z.string(),
+  currentVersion: z.number(),
+  liveVersion: z.number().nullable(),
+  reason: z.string().nullable(),
+  updatedAt: z.string(),
+})
+export type HealthPage = z.infer<typeof healthPageSchema>
+export const healthSchema = z.object({
+  pages: z.record(z.string(), z.number()),
+  stalePages: z.array(healthPageSchema),
+  failedPages: z.array(healthPageSchema),
+  lastCrawl: z
+    .object({
+      id: z.string(),
+      kind: z.string(),
+      state: z.string(),
+      counts: z.object({ total: z.number(), processed: z.number(), unchanged: z.number(), failed: z.number(), skipped: z.number() }),
+      startedAt: nullableIso,
+      finishedAt: nullableIso,
+      error: z.string().nullable(),
+      failedUrls: z.array(z.object({ url: z.string(), status: z.string(), httpStatus: z.number().nullable(), reason: z.string().nullable() })),
+    })
+    .nullable(),
+  schedule: crawlRulesSchema.shape.schedule,
+  verification: websiteVerificationSchema,
+})
+
+const modelPriceSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+  effectiveFrom: z.string(),
+  inputUsdPer1M: z.number(),
+  outputUsdPer1M: z.number(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+})
+export type ModelPrice = z.infer<typeof modelPriceSchema>
+export const modelPricesSchema = z.object({
+  prices: z.array(modelPriceSchema),
+  fallback: z.object({ inputPer1M: z.number(), outputPer1M: z.number() }),
+  models: z.array(z.object({ provider: z.string(), model: z.string(), lastUsedDay: z.string() })),
+  repricedFrom: z.string().nullable().optional(),
+})

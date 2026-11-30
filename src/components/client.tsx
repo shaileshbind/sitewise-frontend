@@ -99,6 +99,7 @@ export function WebsiteTabs({ projectId }: { projectId: string }) {
     ['/documents', 'Pages'],
     ['/playground', 'Playground'],
     ['/integration', 'Integration'],
+    ['/analytics', 'Analytics'],
     ['/security', 'Keys & origins'],
     ['/settings', 'Settings'],
   ] as const
@@ -139,6 +140,7 @@ export function MainNav() {
     ['/clients', 'Clients'],
     ['/websites', 'Websites'],
     ['/plans', 'Plans'],
+    ['/settings', 'Settings'],
     ['/audit', 'Audit log'],
   ] as const
   return (

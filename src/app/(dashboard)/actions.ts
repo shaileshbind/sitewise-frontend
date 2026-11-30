@@ -337,6 +337,37 @@ export async function saveOriginsAction(id: string, _prev: ActionState, fd: Form
   return run(() => api.setOrigins(id, origins), (r) => ({ ok: true, message: `Saved ${r.website.allowedOrigins.length} origin(s).` }), `/websites/${id}/security`)
 }
 
+// --- widget --------------------------------------------------------------------------------------------------------
+
+const widgetFormSchema = z.object({
+  assistantName: text(60).min(1, 'is required'),
+  welcomeMessage: text(300),
+  placeholder: text(100),
+  suggestedQuestions: z.string(),
+  language: z.string().trim().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/, 'a language tag such as en or fr-CA'),
+  theme: z.enum(['light', 'dark', 'auto']),
+  primaryColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'a colour such as #2f5bea'),
+  logoUrl: z.union([z.literal(''), z.string().trim().url().startsWith('https://', 'must be an https URL')]),
+  position: z.enum(['bottom-right', 'bottom-left', 'inline']),
+  showSources: checkbox,
+  feedback: checkbox,
+  poweredBy: checkbox,
+})
+
+export async function saveWidgetAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  const raw = Object.fromEntries(Object.keys(widgetFormSchema.shape).map((k) => [k, ['showSources', 'feedback', 'poweredBy'].includes(k) ? fd.get(k) : field(fd, k)]))
+  const parsed = widgetFormSchema.safeParse(raw)
+  if (!parsed.success) return invalid(parsed.error)
+  const questions = parsed.data.suggestedQuestions
+    .split('\n')
+    .map((q) => q.trim())
+    .filter(Boolean)
+  if (questions.length > 6) return { error: 'At most 6 suggested questions.' }
+  const body = { ...parsed.data, suggestedQuestions: questions, logoUrl: parsed.data.logoUrl || null }
+  return run(() => api.setWidget(id, body), () => ({ ok: true, message: 'Widget settings saved. Sites pick them up on their next page load.' }), `/websites/${id}/integration`)
+}
+
 // --- domain verification -------------------------------------------------------------------------------------------
 
 /** "Check now": the worker runs the check within seconds; the page refreshes until it has. */

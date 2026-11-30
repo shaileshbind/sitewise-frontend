@@ -92,6 +92,26 @@ test.describe('a client and its website from creation to deletion', () => {
     await expect(page.getByRole('heading', { name: /^Crawl #\d+$/ })).toBeVisible()
   })
 
+  test('integration: snippets carry the widget path and SRI hash; widget settings save and are checked', async ({ page }) => {
+    await signIn(page)
+    await page.goto(`${clientPath}/integration`)
+    await expect(page.locator('pre', { hasText: /\/widget\/v1\/ai-search\.js" data-site-key="rag_pk_…" async/ })).toBeVisible()
+    await expect(page.locator('pre', { hasText: /integrity="sha384-[A-Za-z0-9+/=]{64}" crossorigin="anonymous"/ })).toBeVisible()
+    await expect(page.locator('pre', { hasText: 'data-token-url="/api/ai-search-token"' })).toBeVisible()
+
+    await page.getByLabel('Assistant name').fill('E2E helper')
+    await page.getByLabel('Suggested questions (one per line, at most 6)').fill('Where are you?\nOpening hours?')
+    await page.getByRole('button', { name: 'Save widget settings' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Widget settings saved.' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByLabel('Assistant name')).toHaveValue('E2E helper')
+    await expect(page.getByLabel('Suggested questions (one per line, at most 6)')).toHaveValue('Where are you?\nOpening hours?')
+
+    await page.getByLabel('Logo URL (https, optional)').fill('http://cdn.example/logo.png')
+    await page.getByRole('button', { name: 'Save widget settings' }).click()
+    await expect(page.getByRole('main').getByRole('alert').filter({ hasText: 'https' })).toBeVisible()
+  })
+
   test('client status: activate, and suspending needs a reason', async ({ page }) => {
     await signIn(page)
     await page.goto(ownerPath)

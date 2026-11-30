@@ -98,6 +98,7 @@ export function WebsiteTabs({ projectId }: { projectId: string }) {
     ['/cms', 'CMS'],
     ['/documents', 'Pages'],
     ['/playground', 'Playground'],
+    ['/integration', 'Integration'],
     ['/security', 'Keys & origins'],
     ['/settings', 'Settings'],
   ] as const

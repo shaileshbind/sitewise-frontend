@@ -84,6 +84,8 @@ export const api = {
   crawlRules: (id: string) => call('GET', `${p(id)}/crawl-rules`, z.object({ rules: s.crawlRulesSchema })).then((r) => r.rules),
   setCrawlRules: (id: string, body: { recrawlIntervalHours: number; sitemapUrls: string[]; allowedSubdomains: string[] }) =>
     call('PUT', `${p(id)}/crawl-rules`, z.object({ website: s.websiteSchema, rules: s.crawlRulesSchema }), body),
+  widget: (id: string) => call('GET', `${p(id)}/widget`, s.widgetSchema),
+  setWidget: (id: string, body: unknown) => call('PUT', `${p(id)}/widget`, s.widgetSchema, body),
   siteWebhook: (id: string) => call('GET', `${p(id)}/webhook`, z.object({ webhook: s.siteWebhookSchema })).then((r) => r.webhook),
   rotateSiteWebhook: (id: string) => call('POST', `${p(id)}/webhook/rotate`, z.object({ webhookSecret: z.string() })),
 

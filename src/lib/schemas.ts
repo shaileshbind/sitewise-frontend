@@ -115,6 +115,27 @@ export const crawlRulesSchema = z.object({
 })
 export type CrawlRules = z.infer<typeof crawlRulesSchema>
 
+export const widgetSettingsSchema = z.object({
+  assistantName: z.string(),
+  welcomeMessage: z.string(),
+  placeholder: z.string(),
+  suggestedQuestions: z.array(z.string()),
+  language: z.string(),
+  theme: z.enum(['light', 'dark', 'auto']),
+  primaryColor: z.string(),
+  logoUrl: z.string().nullable(),
+  position: z.enum(['bottom-right', 'bottom-left', 'inline']),
+  showSources: z.boolean(),
+  feedback: z.boolean(),
+  poweredBy: z.boolean(),
+})
+export type WidgetSettings = z.infer<typeof widgetSettingsSchema>
+
+export const widgetSchema = z.object({
+  widget: widgetSettingsSchema,
+  embed: z.object({ version: z.string(), path: z.string(), aliasPath: z.string(), integrity: z.string(), baseUrl: z.string().nullable() }).nullable(),
+})
+
 export const siteWebhookSchema = z.object({
   publicId: z.string(),
   webhookPath: z.string(),

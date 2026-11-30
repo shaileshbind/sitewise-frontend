@@ -618,3 +618,27 @@ pre.markdown {
   max-height: 32rem;
   overflow: auto;
 }
+
+/* Domain verification: what the site owner installs. */
+.instructions {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.instructions h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.instructions ol {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+code.wrap,
+dd.wrap {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

@@ -48,7 +48,7 @@ export const api = {
   restoreClient: (id: string) => call('POST', `${c(id)}/restore`, z.object({ client: s.clientSchema })),
   clientWebsites: (id: string) => call('GET', `${c(id)}/websites`, z.object({ items: z.array(s.websiteSchema), total: z.number() })).then((r) => r.items),
   createWebsite: (clientId: string, body: unknown) =>
-    call('POST', `${c(clientId)}/websites`, z.object({ website: s.websiteSchema, credential: s.credentialSchema, secret: z.string() }), body),
+    call('POST', `${c(clientId)}/websites`, z.object({ website: s.websiteSchema, credential: s.credentialSchema, secret: z.string(), verification: s.verificationSchema }), body),
 
   // Plans
   plans: (includeArchived = false) =>
@@ -73,6 +73,19 @@ export const api = {
   rotateCredential: (credentialId: string, overlapHours: number) =>
     call('POST', `/api/admin/v1/credentials/${encodeURIComponent(credentialId)}/rotate`, z.object({ credential: s.credentialSchema, secret: z.string() }), { overlapHours }),
   revokeCredential: (credentialId: string) => call('POST', `/api/admin/v1/credentials/${encodeURIComponent(credentialId)}/revoke`, z.object({ credential: s.credentialSchema })),
+
+  verification: (id: string) => call('GET', `${p(id)}/verification`, z.object({ verification: s.verificationSchema })).then((r) => r.verification),
+  checkVerification: (id: string, verificationId?: string) =>
+    call('POST', `${p(id)}/verification/check`, z.object({ verification: s.verificationSchema }), verificationId ? { verificationId } : {}).then((r) => r.verification),
+  overrideVerification: (id: string, reason: string) =>
+    call('POST', `${p(id)}/verification/override`, z.object({ verification: s.verificationSchema, crawl: s.crawlSchema.nullable() }), { reason }),
+  revokeVerification: (id: string, verificationId: string) =>
+    call('POST', `${p(id)}/verification/${encodeURIComponent(verificationId)}/revoke`, z.object({ verification: s.verificationSchema })).then((r) => r.verification),
+  crawlRules: (id: string) => call('GET', `${p(id)}/crawl-rules`, z.object({ rules: s.crawlRulesSchema })).then((r) => r.rules),
+  setCrawlRules: (id: string, body: { recrawlIntervalHours: number; sitemapUrls: string[]; allowedSubdomains: string[] }) =>
+    call('PUT', `${p(id)}/crawl-rules`, z.object({ website: s.websiteSchema, rules: s.crawlRulesSchema }), body),
+  siteWebhook: (id: string) => call('GET', `${p(id)}/webhook`, z.object({ webhook: s.siteWebhookSchema })).then((r) => r.webhook),
+  rotateSiteWebhook: (id: string) => call('POST', `${p(id)}/webhook/rotate`, z.object({ webhookSecret: z.string() })),
 
   crawls: (id: string) => call('GET', `${p(id)}/crawls`, z.object({ items: z.array(s.crawlSchema) })).then((r) => r.items),
   startCrawl: (id: string, kind: 'full' | 'incremental') => call('POST', `${p(id)}/crawls`, z.object({ crawl: s.crawlSchema }), { kind }),

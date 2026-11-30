@@ -40,6 +40,12 @@ export default async function WebsiteLayout({ children, params }: { children: Re
               Its client is <Badge value={website.clientStatus} />: public search is off until the client is active.
             </p>
           ) : null}
+          {!website.verification.verified && website.status !== 'pending_deletion' ? (
+            <p className="small-text" style={{ margin: '6px 0 0' }}>
+              Domain <Badge value={website.verification.status} />: nothing is crawled until ownership is proven.{' '}
+              <Link href={`/websites/${website.projectId}/verification`}>Verify the domain →</Link>
+            </p>
+          ) : null}
         </div>
       </div>
       {website.status === 'pending_deletion' ? (

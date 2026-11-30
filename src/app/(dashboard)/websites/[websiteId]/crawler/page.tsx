@@ -1,23 +1,48 @@
 import Link from 'next/link'
 
-import { AutoRefresh, SubmitButton } from '@/components/client'
-import { ActionForm, Select, TextArea } from '@/components/forms'
+import { AutoRefresh, CopyButton, SubmitButton } from '@/components/client'
+import { ActionForm, Field, Select, TextArea } from '@/components/forms'
 import { Badge, Card, DateTime, EmptyState, ErrorBox, Pagination, ProgressBar, Table } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
+import type { CrawlRules } from '@/lib/schemas'
 
-import { crawlControlAction, saveExclusionsAction, startCrawlAction } from '../../../actions'
+import { crawlControlAction, rotateSiteWebhookAction, saveCrawlRulesAction, saveExclusionsAction, startCrawlAction } from '../../../actions'
+
+const PRESETS: [string, string][] = [
+  ['0', 'Off'],
+  ['6', 'Every 6 hours'],
+  ['12', 'Every 12 hours'],
+  ['24', 'Every day'],
+  ['168', 'Every week'],
+]
+
+function NextRun({ s }: { s: CrawlRules['schedule'] }) {
+  if (s.blockedBy === 'off') return <>No scheduled recrawls.</>
+  if (s.blockedBy === 'not_verified') return <>Scheduled recrawls wait until the domain is verified.</>
+  if (s.blockedBy === 'inactive') return <>Paused while the website or its client is inactive.</>
+  if (s.blockedBy === 'crawl_unfinished') return <>The next one is scheduled when the current crawl finishes.</>
+  const due = s.nextRunAt && new Date(s.nextRunAt) <= new Date()
+  return (
+    <>
+      Next scheduled crawl: {due ? 'due now (the scheduler runs every 15 minutes)' : <DateTime value={s.nextRunAt} />} · every {s.effectiveHours} h
+      {s.effectiveHours > s.recrawlIntervalHours ? ` (raised to the plan's minimum of ${s.minRecrawlHours} h)` : ''}
+    </>
+  )
+}
 
 const URL_STATUSES = ['pending', 'fetching', 'done', 'unchanged', 'skipped', 'failed', 'blocked', 'gone']
 
 export default async function CrawlerPage({ params, searchParams }: { params: Promise<{ websiteId: string }>; searchParams: Promise<{ crawl?: string; status?: string; page?: string }> }) {
   const { websiteId: projectId } = await params
   const sp = await searchParams
-  let crawls, website
+  let crawls, website, rules, webhook
   try {
-    ;[crawls, website] = await Promise.all([api.crawls(projectId), api.getWebsite(projectId)])
+    ;[crawls, website, rules, webhook] = await Promise.all([api.crawls(projectId), api.getWebsite(projectId), api.crawlRules(projectId), api.siteWebhook(projectId)])
   } catch (err) {
     return <ErrorBox message={errorMessage(err)} />
   }
+  const hours = rules.schedule.recrawlIntervalHours
+  const preset = PRESETS.some(([v]) => v === String(hours)) ? String(hours) : 'custom'
   const selected = crawls.find((c) => c.id === sp.crawl) ?? crawls[0]
   const status = URL_STATUSES.includes(sp.status ?? '') ? sp.status : undefined
   const page = Math.max(1, Number(sp.page) || 1)
@@ -36,17 +61,23 @@ export default async function CrawlerPage({ params, searchParams }: { params: Pr
   return (
     <>
       <Card title="Start a crawl" actions={<AutoRefresh active={active} />}>
-        <ActionForm action={startCrawlAction.bind(null, projectId)} submitLabel="Start crawl" pendingLabel="Queuing…" className="row">
-          <Select
-            label="Kind"
-            name="kind"
-            defaultValue="incremental"
-            options={[
-              ['incremental', 'Incremental: skip pages unchanged since the last crawl'],
-              ['full', 'Full: fetch every page again'],
-            ]}
-          />
-        </ActionForm>
+        {website.verification.verified ? (
+          <ActionForm action={startCrawlAction.bind(null, projectId)} submitLabel="Start crawl" pendingLabel="Queuing…" className="row">
+            <Select
+              label="Kind"
+              name="kind"
+              defaultValue="incremental"
+              options={[
+                ['incremental', 'Incremental: skip pages unchanged since the last crawl'],
+                ['full', 'Full: fetch every page again'],
+              ]}
+            />
+          </ActionForm>
+        ) : (
+          <p className="alert" style={{ margin: 0 }}>
+            Crawling waits until the domain is verified (still to prove: {website.verification.missing.join(', ')}). <Link href={`/websites/${projectId}/verification`}>Verify the domain →</Link>
+          </p>
+        )}
       </Card>
 
       {selected ? (
@@ -184,6 +215,65 @@ export default async function CrawlerPage({ params, searchParams }: { params: Pr
           </Table>
         </Card>
       ) : null}
+      <Card title="Schedule and crawl rules">
+        <p className="muted small-text" style={{ marginTop: 0 }}>
+          <NextRun s={rules.schedule} />
+        </p>
+        <ActionForm action={saveCrawlRulesAction.bind(null, projectId)} submitLabel="Save crawl rules" pendingLabel="Saving…">
+          <div className="form-grid">
+            <Select
+              label="Recrawl"
+              name="schedule"
+              defaultValue={preset}
+              options={[...PRESETS.map(([v, t]): [string, string] => [v, Number(v) > 0 && Number(v) < rules.schedule.minRecrawlHours ? `${t} (below the plan's minimum)` : t]), ['custom', 'Custom']]}
+              help={`Incremental crawls; the client's plan allows at most one every ${rules.schedule.minRecrawlHours} h.`}
+            />
+            <Field label="Custom interval (hours)" name="customHours" type="number" min={0} max={8760} defaultValue={preset === 'custom' ? hours : ''} help="Used when Recrawl is Custom; 0 = off." />
+          </div>
+          <TextArea
+            label="Extra sitemaps"
+            name="sitemapUrls"
+            defaultValue={rules.sitemapUrls.join('\n')}
+            rows={3}
+            code
+            help="One URL per line (at most 10), on this website. Read with robots.txt sitemaps and /sitemap.xml at the start of every crawl."
+          />
+          <TextArea
+            label="Allowed subdomains"
+            name="allowedSubdomains"
+            defaultValue={rules.allowedSubdomains.join('\n')}
+            rows={3}
+            code
+            help={`One host per line (at most 20), e.g. docs.${website.websiteHost.replace(/^www\./, '')}. Each needs its own proof of ownership unless a DNS record on the parent domain covers it.`}
+          />
+        </ActionForm>
+      </Card>
+
+      <Card title="Page-update webhook">
+        <p className="muted" style={{ marginTop: 0 }}>
+          The website can report pages that were created, updated or deleted, so they are refreshed within minutes instead of at the next crawl. Requests are signed with the secret
+          below (see docs/integration/site-webhooks.md); only URLs are sent, and every page is fetched from the site itself.
+        </p>
+        <dl className="kv">
+          <dt>Webhook URL path</dt>
+          <dd>
+            <code className="wrap">{webhook.webhookPath}</code> <CopyButton value={webhook.webhookPath} /> <span className="muted small-text">(on the backend&apos;s public address)</span>
+          </dd>
+          <dt>Secret</dt>
+          <dd>{webhook.hasSecret ? 'set (stored encrypted, never shown again)' : 'not created yet: the webhook refuses every request'}</dd>
+          <dt>Waiting</dt>
+          <dd>
+            {webhook.queued} page(s) queued for a refresh (at most {webhook.limits.queuedUrls}; up to {webhook.limits.eventsPerRequest} per request)
+          </dd>
+        </dl>
+        <ActionForm
+          action={rotateSiteWebhookAction.bind(null, projectId)}
+          submitLabel={webhook.hasSecret ? 'Rotate webhook secret' : 'Create webhook secret'}
+          pendingLabel="Creating…"
+          confirm={webhook.hasSecret ? 'Rotate the webhook secret? The old one stops working immediately.' : undefined}
+        />
+      </Card>
+
       <Card title="Exclusion rules">
         <p className="muted" style={{ marginTop: 0 }}>
           Pages that are never crawled or indexed: one rule per line, either an exact page URL or a path starting with <code>/</code> (e.g. <code>/careers/</code>). Saving removes

@@ -84,6 +84,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
                 <th>Name</th>
                 <th>URL</th>
                 <th>Status</th>
+                <th>Domain</th>
                 <th>Created</th>
               </tr>
             </thead>
@@ -98,6 +99,9 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
                   </td>
                   <td>
                     <Badge value={w.status} />
+                  </td>
+                  <td>
+                    <Badge value={w.verification.status} />
                   </td>
                   <td>
                     <DateTime value={w.createdAt} />

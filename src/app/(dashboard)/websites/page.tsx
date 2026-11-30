@@ -55,6 +55,7 @@ export default async function WebsitesPage({ searchParams }: { searchParams: Pro
                 <th>URL</th>
                 <th>Client</th>
                 <th>Status</th>
+                <th>Domain</th>
                 <th>Created</th>
               </tr>
             </thead>
@@ -70,6 +71,9 @@ export default async function WebsitesPage({ searchParams }: { searchParams: Pro
                   </td>
                   <td>
                     <Badge value={w.status} />
+                  </td>
+                  <td>
+                    <Badge value={w.verification.status} />
                   </td>
                   <td>
                     <DateTime value={w.createdAt} />

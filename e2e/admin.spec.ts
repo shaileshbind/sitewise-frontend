@@ -72,6 +72,26 @@ test.describe('a client and its website from creation to deletion', () => {
     await expect(page.locator('.secret-value')).toHaveCount(0)
   })
 
+  test('verification: what to install, an override needs a reason, then the first crawl is queued', async ({ page }) => {
+    await signIn(page)
+    acceptDialogs(page)
+    await page.goto(clientPath)
+    await expect(page.getByText('nothing is crawled until ownership is proven')).toBeVisible()
+    await page.getByRole('navigation', { name: 'Website sections' }).getByRole('link', { name: 'Verification' }).click()
+    await expect(page.locator('code', { hasText: /^sitewise-site-verification=[a-z2-7]{32}$/ })).toBeVisible()
+    await expect(page.locator('code', { hasText: /\/\.well-known\/sitewise-verification\.txt$/ })).toBeVisible()
+
+    const reason = page.getByLabel('Reason (10–500 characters)')
+    await reason.fill('too short')
+    await page.getByRole('button', { name: 'Verify by override' }).click()
+    await expect(page.getByRole('main').getByRole('alert').filter({ hasText: 'at least 10 characters' })).toBeVisible()
+    await reason.fill('E2E test website on example.com (not crawled for real)')
+    await page.getByRole('button', { name: 'Verify by override' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Verified by override. The first crawl has been queued.' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Website sections' }).getByRole('link', { name: 'Crawler' }).click()
+    await expect(page.getByRole('heading', { name: /^Crawl #\d+$/ })).toBeVisible()
+  })
+
   test('client status: activate, and suspending needs a reason', async ({ page }) => {
     await signIn(page)
     await page.goto(ownerPath)

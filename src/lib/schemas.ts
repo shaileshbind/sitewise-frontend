@@ -10,6 +10,9 @@ const nullableIso = z.string().nullable()
 
 const clientStatus = z.enum(['pending', 'active', 'inactive', 'suspended', 'pending_deletion'])
 
+/** Domain verification summary: crawls and page refreshes need `verified` (PLAN_V2 §9). */
+const websiteVerificationSchema = z.object({ status: z.enum(['verified', 'unverified', 'failed']), verified: z.boolean(), missing: z.array(z.string()) })
+
 /** A website: one isolated search index, owned by a client. `projectId` is the website ID. */
 export const websiteSchema = z.object({
   projectId: z.string(),
@@ -39,6 +42,8 @@ export const websiteSchema = z.object({
     excludePatterns: z.array(z.string()).optional(),
     markdownVersionsKept: z.number().optional(),
     textSearchConfig: z.string().optional(),
+    sitemapUrls: z.array(z.string()).optional(),
+    allowedSubdomains: z.array(z.string()).optional(),
   }),
   retrievalConfig: z.object({ similarityThreshold: z.number().optional(), topK: z.number().optional(), perDocumentLimit: z.number().optional() }),
   quotaMonthlyRequests: z.number().nullable(),
@@ -48,6 +53,7 @@ export const websiteSchema = z.object({
   activeEmbeddingSpace: z.number(),
   reembedTargetSpace: z.number().nullable(),
   logRetentionDays: z.number(),
+  verification: websiteVerificationSchema,
   deletedWithClient: z.boolean(),
   deletedAt: nullableIso,
   hardDeleteAfter: nullableIso,
@@ -55,6 +61,67 @@ export const websiteSchema = z.object({
   updatedAt: iso,
 })
 export type Website = z.infer<typeof websiteSchema>
+
+export const verificationRecordSchema = z.object({
+  id: z.string(),
+  host: z.string(),
+  method: z.enum(['dns_txt', 'http_file', 'meta_tag', 'admin_override']),
+  status: z.enum(['pending', 'verified', 'failed', 'revoked']),
+  token: z.string(),
+  coversSubdomains: z.boolean(),
+  matchedRecord: z.string().nullable(),
+  overrideReason: z.string().nullable(),
+  createdBy: z.string(),
+  checkRequestedAt: nullableIso,
+  verifiedAt: nullableIso,
+  lastCheckedAt: nullableIso,
+  consecutiveFailures: z.number(),
+  lastError: z.string().nullable(),
+  revokedAt: nullableIso,
+  createdAt: iso,
+  instructions: z
+    .object({
+      token: z.string(),
+      dns: z.object({ name: z.string(), value: z.string() }),
+      file: z.object({ url: z.string(), content: z.string() }).nullable(),
+      meta: z.object({ url: z.string(), tag: z.string() }).nullable(),
+    })
+    .nullable(),
+})
+export type VerificationRecord = z.infer<typeof verificationRecordSchema>
+
+export const verificationSchema = z.object({
+  websiteId: z.string(),
+  websiteUrl: z.string(),
+  status: z.enum(['verified', 'unverified', 'failed']),
+  verified: z.boolean(),
+  missing: z.array(z.string()),
+  required: z.object({ hosts: z.array(z.string()), allSubdomains: z.boolean() }),
+  checking: z.boolean(),
+  records: z.array(verificationRecordSchema),
+})
+
+export const crawlRulesSchema = z.object({
+  sitemapUrls: z.array(z.string()),
+  allowedSubdomains: z.array(z.string()),
+  schedule: z.object({
+    recrawlIntervalHours: z.number(),
+    effectiveHours: z.number(),
+    minRecrawlHours: z.number(),
+    lastCompletedAt: nullableIso,
+    nextRunAt: nullableIso,
+    blockedBy: z.enum(['off', 'not_verified', 'inactive', 'crawl_unfinished']).nullable(),
+  }),
+})
+export type CrawlRules = z.infer<typeof crawlRulesSchema>
+
+export const siteWebhookSchema = z.object({
+  publicId: z.string(),
+  webhookPath: z.string(),
+  hasSecret: z.boolean(),
+  queued: z.number(),
+  limits: z.object({ eventsPerRequest: z.number(), queuedUrls: z.number() }),
+})
 
 const limitsSchema = z.object({
   monthlySearches: z.number().nullable(),

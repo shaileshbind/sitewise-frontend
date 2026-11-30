@@ -37,6 +37,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ websi
                 <Field label="Technical contact email" name="contactEmail" type="email" defaultValue={c.contactEmail} />
               </div>
               <Checkbox label="Also crawl subdomains" name="includeSubdomains" defaultChecked={c.includeSubdomains} />
+              <p className="muted small-text" style={{ marginTop: 0 }}>
+                Crawling every subdomain needs a DNS verification record (or an override). To add only a few subdomains, list them on the Crawler tab instead.
+              </p>
               <Checkbox label="Store full answers in search logs (off: only redacted queries are kept)" name="storeAnswers" defaultChecked={c.storeAnswers} />
 
               <h3>Quotas</h3>
@@ -77,10 +80,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ websi
               </div>
 
               <h3>Crawling and indexing</h3>
+              <p className="muted small-text" style={{ marginTop: 0 }}>
+                The recrawl schedule, extra sitemaps, subdomains and exclusion rules are on the Crawler tab.
+              </p>
               <div className="form-grid">
                 <Field label="Max pages" name="maxPages" type="number" min={1} defaultValue={c.indexingConfig.maxPages} placeholder="platform limit" />
                 <Field label="Max link depth" name="maxDepth" type="number" min={0} max={50} defaultValue={c.indexingConfig.maxDepth} placeholder="platform limit" />
-                <Field label="Recrawl every (hours)" name="recrawlIntervalHours" type="number" min={0} max={8760} defaultValue={c.indexingConfig.recrawlIntervalHours} placeholder="168" help="0 = no scheduled recrawl" />
                 <Field label="Misses before a removed page is deleted" name="missThreshold" type="number" min={1} max={10} defaultValue={c.indexingConfig.missThreshold} placeholder="3" />
                 <Select
                   label="Full-text language"

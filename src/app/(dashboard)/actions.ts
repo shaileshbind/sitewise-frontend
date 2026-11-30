@@ -208,7 +208,13 @@ export async function createWebsiteAction(owner: string, _prev: ActionState, fd:
   const v = parsed.data
   return run(
     () => api.createWebsite(owner, { name: v.name, websiteUrl: v.websiteUrl, contactName: v.contactName || null, contactEmail: v.contactEmail || null, includeSubdomains: v.includeSubdomains }),
-    (r) => ({ ok: true, projectId: r.website.projectId, secret: r.secret, secretLabel: 'Secret API key', message: `Website added. The first crawl of ${r.website.websiteUrl} has been queued.` }),
+    (r) => ({
+      ok: true,
+      projectId: r.website.projectId,
+      secret: r.secret,
+      secretLabel: 'Secret API key',
+      message: `Website added. Next, prove ownership of ${r.website.websiteHost} on its Verification tab: the first crawl starts once the domain is verified.`,
+    }),
     `/clients/${owner}`,
   )
 }
@@ -232,7 +238,6 @@ const settingsSchema = z.object({
   perDocumentLimit: optionalNumber(1, 5),
   maxPages: optionalNumber(1, 100_000),
   maxDepth: optionalNumber(0, 50),
-  recrawlIntervalHours: optionalNumber(0, 8760),
   missThreshold: optionalNumber(1, 10),
   textSearchConfig: z.enum(['', 'simple', 'english', 'french', 'german', 'spanish', 'italian', 'portuguese', 'dutch']),
 })
@@ -259,7 +264,8 @@ export async function updateWebsiteAction(id: string, _prev: ActionState, fd: Fo
     ...(v.quotaSoftPct !== undefined ? { quotaSoftPct: v.quotaSoftPct } : {}),
     aiConfig: compact({ chatModel: v.chatModel || undefined, temperature: v.temperature, maxAnswerTokens: v.maxAnswerTokens, extraInstructions: v.extraInstructions || undefined }),
     retrievalConfig: compact({ similarityThreshold: v.similarityThreshold, topK: v.topK, perDocumentLimit: v.perDocumentLimit }),
-    indexingConfig: compact({ maxPages: v.maxPages, maxDepth: v.maxDepth, recrawlIntervalHours: v.recrawlIntervalHours, missThreshold: v.missThreshold, textSearchConfig: v.textSearchConfig || undefined }),
+    // The schedule, sitemaps, subdomains and exclusions are kept by the backend (they're saved on the Crawler tab).
+    indexingConfig: compact({ maxPages: v.maxPages, maxDepth: v.maxDepth, missThreshold: v.missThreshold, textSearchConfig: v.textSearchConfig || undefined }),
   }
   return run(() => api.updateWebsite(id, body), () => ({ ok: true, message: 'Settings saved.' }), `/websites/${id}`)
 }
@@ -331,7 +337,68 @@ export async function saveOriginsAction(id: string, _prev: ActionState, fd: Form
   return run(() => api.setOrigins(id, origins), (r) => ({ ok: true, message: `Saved ${r.website.allowedOrigins.length} origin(s).` }), `/websites/${id}/security`)
 }
 
+// --- domain verification -------------------------------------------------------------------------------------------
+
+/** "Check now": the worker runs the check within seconds; the page refreshes until it has. */
+export async function checkVerificationAction(id: string, verificationId: string | null, _prev: ActionState): Promise<ActionState> {
+  if (!projectId.safeParse(id).success || (verificationId !== null && !numericId.safeParse(verificationId).success)) return { error: 'Invalid website.' }
+  return run(() => api.checkVerification(id, verificationId ?? undefined), () => ({ ok: true, message: 'Check queued. The result appears here in a few seconds.' }), `/websites/${id}/verification`)
+}
+
+export async function overrideVerificationAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  const reason = z.string().trim().min(10, 'reason: at least 10 characters').max(500, 'reason: at most 500 characters').safeParse(field(fd, 'reason'))
+  if (!reason.success) return { error: reason.error.issues[0]!.message }
+  return run(
+    () => api.overrideVerification(id, reason.data),
+    (r) => ({ ok: true, message: r.crawl ? 'Verified by override. The first crawl has been queued.' : 'Verified by override.' }),
+    `/websites/${id}`,
+  )
+}
+
+export async function revokeVerificationAction(id: string, verificationId: string): Promise<void> {
+  if (!projectId.safeParse(id).success || !numericId.safeParse(verificationId).success) return
+  await api.revokeVerification(id, verificationId)
+  revalidatePath(`/websites/${id}`, 'layout')
+}
+
 // --- crawler -------------------------------------------------------------------------------------------------------
+
+const lines = (fd: FormData, name: string) =>
+  field(fd, name)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+
+export async function saveCrawlRulesAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  const preset = field(fd, 'schedule')
+  const hours = preset === 'custom' ? optionalNumber(0, 8760).safeParse(field(fd, 'customHours')) : z.coerce.number().int().min(0).max(8760).safeParse(preset)
+  if (!hours.success || hours.data === undefined) return { error: 'Schedule: choose an interval, or enter a whole number of hours (0 = off).' }
+  const sitemapUrls = lines(fd, 'sitemapUrls')
+  const allowedSubdomains = lines(fd, 'allowedSubdomains')
+  if (sitemapUrls.length > 10) return { error: 'At most 10 sitemaps.' }
+  if (allowedSubdomains.length > 20) return { error: 'At most 20 subdomains.' }
+  return run(
+    () => api.setCrawlRules(id, { recrawlIntervalHours: hours.data!, sitemapUrls, allowedSubdomains }),
+    (r) => ({
+      ok: true,
+      message: r.website.verification.verified
+        ? 'Crawl rules saved.'
+        : `Crawl rules saved. Still to verify before crawling: ${r.website.verification.missing.join(', ')} (Verification tab).`,
+    }),
+    `/websites/${id}`,
+  )
+}
+
+export async function rotateSiteWebhookAction(id: string, _prev: ActionState): Promise<ActionState> {
+  if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
+  return run(
+    () => api.rotateSiteWebhook(id),
+    (r) => ({ ok: true, secret: r.webhookSecret, secretLabel: 'Webhook secret', message: 'Any previous secret stopped working. Put this one in the site that sends page updates.' }),
+    `/websites/${id}/crawler`,
+  )
+}
 
 export async function startCrawlAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }

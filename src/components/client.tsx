@@ -93,6 +93,7 @@ export function WebsiteTabs({ projectId }: { projectId: string }) {
   const base = `/websites/${projectId}`
   const tabs = [
     ['', 'Overview'],
+    ['/verification', 'Verification'],
     ['/crawler', 'Crawler'],
     ['/cms', 'CMS'],
     ['/documents', 'Pages'],

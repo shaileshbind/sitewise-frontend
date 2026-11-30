@@ -64,7 +64,7 @@ export const api = {
   plans: (includeArchived = false) =>
     call('GET', `/api/admin/v1/plans${qs({ archived: includeArchived ? 'true' : undefined })}`, z.object({ items: z.array(s.planSchema) })).then((r) => r.items),
   createPlan: (body: unknown) => call('POST', '/api/admin/v1/plans', z.object({ plan: s.planSchema }), body),
-  updatePlan: (id: number, body: unknown) => call('PATCH', `/api/admin/v1/plans/${id}`, z.object({ plan: s.planSchema }), body),
+  updatePlan: (id: number, body: unknown) => call('PATCH', `/api/admin/v1/plans/${encodeURIComponent(String(id))}`, z.object({ plan: s.planSchema }), body),
 
   // Websites
   listWebsites: (q: { clientId?: string; status?: string; q?: string; page?: number }) =>

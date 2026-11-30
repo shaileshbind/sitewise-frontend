@@ -33,6 +33,19 @@ test('sign-in refuses a wrong password and protects every page', async ({ page }
   await expect(page).toHaveURL(/\/login/)
 })
 
+test('sign-out removes the session cookie (also the production __Host- cookie) and ends the session', async ({ page, context }) => {
+  await signIn(page)
+  const session = (await context.cookies()).find((c) => /rag_admin_session$/.test(c.name))
+  expect(session).toBeDefined()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/login/)
+  expect((await context.cookies()).find((c) => /rag_admin_session$/.test(c.name))).toBeUndefined()
+  // The old cookie value is refused too: the backend session ended.
+  await context.addCookies([{ ...session!, expires: Math.floor(Date.now() / 1000) + 600 }])
+  await page.goto('/clients')
+  await expect(page).toHaveURL(/\/login/)
+})
+
 test.describe('a client and its website from creation to deletion', () => {
   const stamp = Date.now()
   const clientName = `E2E client ${stamp}`

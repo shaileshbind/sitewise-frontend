@@ -19,14 +19,15 @@ function Snippet({ label, code }: { label: string; code: string }) {
   )
 }
 
-const tokenRoute = (base: string) => `// app/api/ai-search-token/route.ts (Next.js): your backend trades the secret key for a short-lived token.
+const tokenRoute = (base: string, origin: string) => `// app/api/ai-search-token/route.ts (Next.js): your backend trades the secret key for a short-lived token.
 // AI_SEARCH_SECRET_KEY stays on your server (environment), never in the page.
 export async function POST() {
   // Check your own session here if only signed-in visitors may search.
   const res = await fetch('${base}/api/v1/auth/token', {
     method: 'POST',
     headers: { authorization: \`Bearer \${process.env.AI_SEARCH_SECRET_KEY}\`, 'content-type': 'application/json' },
-    body: JSON.stringify({ ttlSeconds: 600 }),
+    // origin: the token then works only from your site's pages (it must be one of the allowed origins).
+    body: JSON.stringify({ ttlSeconds: 600, origin: '${origin}' }),
     cache: 'no-store',
   })
   return new Response(await res.text(), { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -89,7 +90,7 @@ export default async function IntegrationPage({ params }: { params: Promise<{ we
           server-side; tokens last 10 minutes and are renewed automatically. See docs/integration/widget.md for other stacks.
         </p>
         <Snippet label="Page" code={script(`data-token-url="/api/ai-search-token"${inline}`)} />
-        <Snippet label="Token route (Next.js)" code={tokenRoute(base)} />
+        <Snippet label="Token route (Next.js)" code={tokenRoute(base, website.allowedOrigins[0] ?? new URL(website.websiteUrl).origin)} />
       </Card>
 
       <Card title="Widget settings">

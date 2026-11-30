@@ -29,6 +29,12 @@ const optionalNumber = (min: number, max: number, int = true) =>
 const checkbox = z.preprocess((v) => v === 'on' || v === 'true', z.boolean())
 const field = (fd: FormData, name: string) => (fd.get(name) ?? '').toString()
 
+// Arguments bound to an action (`.bind(null, …)`) come back from the browser like form fields, so each is checked
+// against a fixed list or pattern before it reaches a backend URL (Phase 8 review).
+const planId = z.number().int().min(1).max(99_999)
+const websiteVerb = z.enum(['activate', 'deactivate', 'restore'])
+const crawlVerb = z.enum(['pause', 'resume', 'cancel', 'retry-failed'])
+
 function invalid(err: z.ZodError): ActionState {
   return { error: err.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ') }
 }
@@ -180,6 +186,7 @@ export async function createPlanAction(_prev: ActionState, fd: FormData): Promis
 }
 
 export async function updatePlanAction(id: number, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!planId.safeParse(id).success) return { error: 'Invalid plan.' }
   const { body, error } = planBody(fd)
   if (!body) return error!
   return run(() => api.updatePlan(id, { ...body, archived: fd.get('archived') === 'on' }), () => ({ ok: true, message: 'Plan saved. Clients on it use the new limits from their next check.' }), '/plans')
@@ -271,7 +278,7 @@ export async function updateWebsiteAction(id: string, _prev: ActionState, fd: Fo
 }
 
 export async function websiteStatusAction(id: string, action: 'activate' | 'deactivate' | 'restore'): Promise<void> {
-  if (!projectId.safeParse(id).success) return
+  if (!projectId.safeParse(id).success || !websiteVerb.safeParse(action).success) return
   await api.websiteAction(id, action)
   revalidatePath(`/websites/${id}`, 'layout')
 }
@@ -439,7 +446,7 @@ export async function startCrawlAction(id: string, _prev: ActionState, fd: FormD
 }
 
 export async function crawlControlAction(id: string, crawlId: string, action: 'pause' | 'resume' | 'cancel' | 'retry-failed'): Promise<void> {
-  if (!projectId.safeParse(id).success || !numericId.safeParse(crawlId).success) return
+  if (!projectId.safeParse(id).success || !numericId.safeParse(crawlId).success || !crawlVerb.safeParse(action).success) return
   await api.crawlAction(crawlId, action)
   revalidatePath(`/websites/${id}/crawler`)
 }
@@ -469,7 +476,8 @@ export async function saveExclusionsAction(id: string, _prev: ActionState, fd: F
 
 /** "Exclude this page": adds the page's exact URL to the website's rules, which removes it from search at once. */
 export async function excludePageAction(id: string, url: string): Promise<void> {
-  if (!projectId.safeParse(id).success) return
+  // The backend checks the rule against the website too; this keeps junk out of the request.
+  if (!projectId.safeParse(id).success || !z.url({ protocol: /^https?$/ }).max(2048).safeParse(url).success) return
   const website = await api.getWebsite(id)
   const rules = website.indexingConfig.excludePatterns ?? []
   if (!rules.includes(url)) await api.setExclusions(id, [...rules, url])
@@ -536,9 +544,11 @@ export async function startCmsSyncAction(id: string, _prev: ActionState): Promis
   return run(() => api.startCmsSync(id), () => ({ ok: true, message: 'Backfill queued.' }), `/websites/${id}/cms`)
 }
 
-export async function disconnectCmsAction(id: string, websiteName: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+export async function disconnectCmsAction(id: string, _websiteName: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
-  if (field(fd, 'confirmName') !== websiteName) return { error: 'Type the website name exactly to confirm.' }
+  // The name to type is read here, not taken from the browser.
+  const website = await api.getWebsite(id).catch(() => null)
+  if (!website || field(fd, 'confirmName') !== website.name) return { error: 'Type the website name exactly to confirm.' }
   return run(() => api.disconnectCms(id), (r) => ({ ok: true, message: `Disconnected. ${r.removedDocuments} CMS document(s) removed from search.` }), `/websites/${id}/cms`)
 }
 

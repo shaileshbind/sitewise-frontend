@@ -28,6 +28,10 @@ export async function setSessionToken(token: string, expiresAt: Date): Promise<v
   })
 }
 
+/**
+ * Expires the cookie with the same attributes it was set with. A bare delete() sends no `Secure`, and browsers
+ * ignore a `__Host-` cookie without it, so in production the session would have survived sign-out (Phase 8 review).
+ */
 export async function clearSessionToken(): Promise<void> {
-  ;(await cookies()).delete(COOKIE)
+  ;(await cookies()).set(COOKIE, '', { httpOnly: true, secure: env().NODE_ENV === 'production', sameSite: 'strict', path: '/', maxAge: 0 })
 }

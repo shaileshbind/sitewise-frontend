@@ -28,7 +28,7 @@ export default async function NewWebsitePage({ params }: { params: Promise<{ cli
       <PageHeader title={`Add a website for ${client.name}`} description={<Link href={`/clients/${clientId}`}>← {client.name}</Link>} />
       <Card>
         <p className="muted" style={{ marginTop: 0 }}>
-          The website gets its own isolated search index and a first secret API key (shown once). The address is checked and the first crawl is queued.
+          The website gets its own isolated search index and a first secret API key (shown once). The address is checked; the first crawl starts once the domain is verified.
         </p>
         <NewWebsiteForm action={createWebsiteAction.bind(null, clientId)} />
       </Card>

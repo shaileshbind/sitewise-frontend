@@ -35,7 +35,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
       <PageHeader title="Audit log" description="Every administrative action, credential event and refused request, newest first. Entries can't be changed or deleted." />
       <form className="filters" role="search">
         <div className="field">
-          <label htmlFor="projectId">Project ID</label>
+          <label htmlFor="projectId">Website ID</label>
           <input id="projectId" name="projectId" defaultValue={sp.projectId} placeholder="any" />
         </div>
         <div className="field">
@@ -69,7 +69,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
                 <th>Action</th>
                 <th>Actor</th>
                 <th>Target</th>
-                <th>Client</th>
+                <th>Website</th>
                 <th>Details</th>
                 <th>Request</th>
               </tr>

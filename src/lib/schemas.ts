@@ -406,6 +406,8 @@ export type AuditRow = z.infer<typeof auditRowSchema>
 
 export const searchResultSchema = z.object({
   answer: z.string(),
+  /** Send `token` with the next question to ask a follow-up (ADR-065). */
+  conversation: z.object({ id: z.string(), turn: z.number(), token: z.string() }).nullable().default(null),
   grounded: z.boolean(),
   citations: z.array(z.object({ id: z.string(), title: z.string().nullable(), url: z.string(), snippet: z.string() })),
   debug: z
@@ -426,6 +428,8 @@ export const searchResultSchema = z.object({
       completionTokens: z.number(),
       threshold: z.number().nullable(),
       topSimilarity: z.number().nullable(),
+      /** A follow-up's question as rewritten for the search. */
+      standaloneQuery: z.string().nullable().default(null),
     })
     .optional(),
 })

@@ -263,7 +263,15 @@ test('playground: an answer with sources, or a clear error when the AI quota is 
   const answer = page.getByRole('heading', { name: 'Answer' })
   const error = page.getByRole('main').getByRole('alert')
   await expect(answer.or(error)).toBeVisible({ timeout: 45_000 })
-  if (await answer.isVisible()) await expect(page.getByRole('heading', { name: 'Retrieved chunks' })).toBeVisible()
+  if (!(await answer.isVisible())) return
+  await expect(page.getByRole('heading', { name: 'Retrieved chunks' })).toBeVisible()
+
+  // A follow-up continues the conversation, as in the widget.
+  const followUp = page.getByLabel('Ask as a follow-up to this answer (turn 2)')
+  await expect(followUp).toBeChecked()
+  await page.getByLabel('Question').fill('How many days do I have?')
+  await page.getByRole('button', { name: 'Ask' }).click()
+  await expect(page.getByText(/^Turn 2 of a conversation/).or(error)).toBeVisible({ timeout: 45_000 })
 })
 
 test('pages: versions, Markdown download and exclusion rules', async ({ page }) => {

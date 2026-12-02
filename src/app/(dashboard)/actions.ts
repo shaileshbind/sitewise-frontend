@@ -17,6 +17,8 @@ export type ActionState = { ok?: boolean; error?: string; message?: string; secr
 export type PlaygroundState = { error?: string; query?: string; result?: SearchResult }
 
 const projectId = z.uuid()
+/** A conversation token from an earlier playground answer (the backend opens and checks it). */
+const conversationToken = z.string().regex(/^cv1\.[A-Za-z0-9_-]+$/).max(8192)
 const clientId = z.uuid()
 const numericId = z.string().regex(/^\d{1,18}$/)
 const text = (max: number) => z.string().trim().max(max)
@@ -567,8 +569,11 @@ export async function playgroundAction(id: string, _prev: PlaygroundState, fd: F
   const query = field(fd, 'query').trim()
   if (!query) return { error: 'Enter a question.' }
   if (query.length > 500) return { error: 'Questions can be at most 500 characters.', query }
+  // A follow-up continues the previous answer's conversation, as the widget does.
+  const conversation = fd.get('followUp') === 'on' ? field(fd, 'conversation') : ''
+  if (conversation && !conversationToken.safeParse(conversation).success) return { error: 'Invalid conversation.', query }
   try {
-    return { query, result: await api.playground(id, query) }
+    return { query, result: await api.playground(id, query, conversation || undefined) }
   } catch (err) {
     if (err && typeof err === 'object' && 'digest' in err) throw err
     return { query, error: errorMessage(err) }

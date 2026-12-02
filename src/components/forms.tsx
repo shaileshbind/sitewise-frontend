@@ -237,6 +237,12 @@ export function PlaygroundForm({ action }: { action: (prev: PlaygroundState, fd:
           <label htmlFor="q">Question</label>
           <textarea id="q" name="query" rows={2} maxLength={500} defaultValue={state.query} placeholder="Ask what a visitor of this site would ask" />
         </div>
+        {r?.conversation ? (
+          <>
+            <input key={r.conversation.token} type="hidden" name="conversation" defaultValue={r.conversation.token} />
+            <Checkbox key={`f-${r.conversation.token}`} name="followUp" defaultChecked label={`Ask as a follow-up to this answer (turn ${r.conversation.turn + 1})`} />
+          </>
+        ) : null}
         <div className="row">
           <SubmitButton pendingLabel="Searching…" pending={pending}>
             Ask
@@ -258,6 +264,11 @@ export function PlaygroundForm({ action }: { action: (prev: PlaygroundState, fd:
                 <h2>Answer</h2>
                 <span className={`badge ${r.grounded ? 'badge-good' : 'badge-warn'}`}>{r.grounded ? 'grounded' : 'not answered'}</span>
               </div>
+              {r.conversation && r.conversation.turn > 1 ? (
+                <p className="muted small-text">
+                  Turn {r.conversation.turn} of a conversation{r.debug?.standaloneQuery ? <> · searched as: “{r.debug.standaloneQuery}”</> : null}
+                </p>
+              ) : null}
               <p className="answer">{r.answer}</p>
               {r.citations.length ? (
                 <ol className="citations">

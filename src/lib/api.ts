@@ -123,7 +123,7 @@ export const api = {
   cmsSyncs: (id: string) => call('GET', `${p(id)}/cms/syncs`, z.object({ items: z.array(s.cmsRunSchema) })).then((r) => r.items),
   startCmsSync: (id: string) => call('POST', `${p(id)}/cms/syncs`, z.object({ run: s.cmsRunSchema })),
 
-  playground: (id: string, query: string) => call('POST', `${p(id)}/playground`, s.searchResultSchema, { query }),
+  playground: (id: string, query: string, conversation?: string) => call('POST', `${p(id)}/playground`, s.searchResultSchema, { query, ...(conversation ? { conversation } : {}) }),
   spaces: () => call('GET', '/api/admin/v1/embedding-spaces', z.object({ items: z.array(s.spaceSchema) })).then((r) => r.items),
 
   audit: (q: { projectId?: string; action?: string; actorId?: string; from?: string; to?: string; before?: string }) =>

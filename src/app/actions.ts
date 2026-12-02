@@ -1,12 +1,11 @@
 'use server'
 
-import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { BackendError, backendFetch, loginResponseSchema } from '@/lib/backend'
-import { env } from '@/lib/env'
 import { clearSessionToken, getSessionToken, setSessionToken } from '@/lib/session'
+import { visitorIp } from '@/lib/visitorIp'
 
 /** Server actions. Next.js rejects cross-origin action calls, so these can't be triggered from another site. */
 
@@ -16,18 +15,6 @@ const credentialsSchema = z.object({
   email: z.string().trim().email().max(320),
   password: z.string().min(1).max(1000),
 })
-
-/** The visitor's IP from X-Forwarded-For, trusting only the configured proxy hops; null if it can't be trusted. */
-async function visitorIp(): Promise<string | null> {
-  const hops = env().TRUST_PROXY_HOPS
-  if (hops === 0) return null
-  const chain = ((await headers()).get('x-forwarded-for') ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-  const ip = chain[chain.length - hops]
-  return ip && /^[0-9a-fA-F:.]{2,45}$/.test(ip) ? ip : null
-}
 
 export async function login(_prev: LoginState, form: FormData): Promise<LoginState> {
   const parsed = credentialsSchema.safeParse({ email: form.get('email'), password: form.get('password') })

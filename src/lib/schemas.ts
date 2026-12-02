@@ -441,7 +441,7 @@ export const spaceSchema = z.object({ id: z.number(), provider: z.string(), mode
 
 const searchesSchema = z.object({ answered: z.number(), noAnswer: z.number(), errors: z.number(), total: z.number() })
 const tokensSchema = z.object({ requests: z.number(), input: z.number(), output: z.number(), estimatedInput: z.number(), unreportedRequests: z.number() })
-const figuresSchema = z.object({
+export const figuresSchema = z.object({
   searches: searchesSchema,
   feedback: z.object({ up: z.number(), down: z.number() }),
   latency: z.object({ p50Ms: z.number().nullable(), p95Ms: z.number().nullable() }),
@@ -449,9 +449,9 @@ const figuresSchema = z.object({
   costUsd: z.number(),
 })
 export type Figures = z.infer<typeof figuresSchema>
-const daySchema = figuresSchema.extend({ day: z.string() })
+export const daySchema = figuresSchema.extend({ day: z.string() })
 export type DayFigures = z.infer<typeof daySchema>
-const breakdownSchema = z.object({
+export const breakdownSchema = z.object({
   key: z.string(),
   label: z.string(),
   detail: z.string().nullable(),
@@ -477,7 +477,7 @@ const questionSchema = z.object({ question: z.string(), asked: z.number(), answe
 export type QuestionRow = z.infer<typeof questionSchema>
 export const questionsSchema = z.object({ days: z.number(), retentionDays: z.number(), top: z.array(questionSchema), unanswered: z.array(questionSchema) })
 
-const healthPageSchema = z.object({
+export const healthPageSchema = z.object({
   id: z.string(),
   url: z.string(),
   title: z.string().nullable(),

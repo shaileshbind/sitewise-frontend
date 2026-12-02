@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { api, errorMessage } from '@/lib/api'
+import { parseCreateKey, parseInvite, parseOrigins, parseWidget, TEAM_ROW_ACTIONS, type TeamRowAction } from '@/lib/integrationForms'
+import { portalLinkUrl } from '@/lib/links'
 import type { SearchResult } from '@/lib/schemas'
 
 /**
@@ -141,6 +143,52 @@ export async function deleteClientAction(id: string, _prev: ActionState, fd: For
     (r) => ({ ok: true, message: `Client and its websites scheduled for deletion. Data is kept until ${r.client.hardDeleteAfter ?? 'the grace period ends'}; it can be restored until then.` }),
     `/clients/${id}`,
   )
+}
+
+// --- client logins (ADR-066) ---------------------------------------------------------------------------------------
+
+const userId = z.uuid()
+
+/** The link goes to the admin only, to send on themselves; it is never put in a URL of this app or a log. */
+const linkState = async (r: { user: { email: string }; link: { token: string; kind: 'invite' | 'reset'; expiresAt: string } }): Promise<ActionState> => ({
+  ok: true,
+  secret: await portalLinkUrl(r.link.token),
+  secretLabel: `${r.link.kind === 'invite' ? 'Invitation' : 'Password reset'} link for ${r.user.email} (send it yourself; it works once, until ${new Date(r.link.expiresAt).toUTCString()})`,
+})
+
+export async function inviteClientUserAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  if (!clientId.safeParse(id).success) return { error: 'Invalid client.' }
+  const { body, error } = parseInvite(fd)
+  if (!body) return { error }
+  try {
+    const r = await api.inviteClientUser(id, body)
+    revalidatePath(`/clients/${id}`)
+    return await linkState(r)
+  } catch (err) {
+    if (err && typeof err === 'object' && 'digest' in err) throw err
+    return { error: errorMessage(err) }
+  }
+}
+
+export async function clientUserLinkAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const user = field(fd, 'userId')
+  if (!clientId.safeParse(id).success) return { error: 'Invalid client.' }
+  if (!userId.safeParse(user).success) return { error: 'Choose a login.' }
+  try {
+    const r = await api.clientUserLink(user)
+    revalidatePath(`/clients/${id}`)
+    return await linkState(r)
+  } catch (err) {
+    if (err && typeof err === 'object' && 'digest' in err) throw err
+    return { error: errorMessage(err) }
+  }
+}
+
+export async function clientUserRowAction(id: string, user: string, action: TeamRowAction): Promise<void> {
+  if (!clientId.safeParse(id).success || !userId.safeParse(user).success || !TEAM_ROW_ACTIONS.includes(action)) return
+  if (action === 'make-owner' || action === 'make-member') await api.clientUserAction(user, 'role', { role: action === 'make-owner' ? 'owner' : 'member' })
+  else await api.clientUserAction(user, action)
+  revalidatePath(`/clients/${id}`)
 }
 
 export async function restoreClientAction(id: string): Promise<void> {
@@ -311,14 +359,10 @@ export async function deleteWebsiteAction(id: string, _prev: ActionState, fd: Fo
 
 export async function createCredentialAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
-  const parsed = z
-    .object({ kind: z.enum(['secret', 'publishable']), label: text(100), expiresAt: z.string().trim() })
-    .safeParse({ kind: field(fd, 'kind'), label: field(fd, 'label'), expiresAt: field(fd, 'expiresAt') })
-  if (!parsed.success) return invalid(parsed.error)
-  const expires = parsed.data.expiresAt ? new Date(`${parsed.data.expiresAt}T23:59:59Z`) : null
-  if (expires && Number.isNaN(expires.getTime())) return { error: 'expiresAt: not a valid date' }
+  const { body, error } = parseCreateKey(fd)
+  if (!body) return { error }
   return run(
-    () => api.createCredential(id, { kind: parsed.data.kind, label: parsed.data.label || undefined, expiresAt: expires?.toISOString() }),
+    () => api.createCredential(id, body),
     (r) => ({ ok: true, secret: r.secret, secretLabel: r.credential.kind === 'secret' ? 'New secret key' : 'New publishable key' }),
     `/websites/${id}/security`,
   )
@@ -346,42 +390,17 @@ export async function revokeCredentialAction(id: string, credentialId: string): 
 
 export async function saveOriginsAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
-  const origins = field(fd, 'origins')
-    .split(/[\n,]+/)
-    .map((o) => o.trim())
-    .filter(Boolean)
-  if (origins.length > 50) return { error: 'At most 50 origins.' }
+  const { body: origins, error } = parseOrigins(fd)
+  if (!origins) return { error }
   return run(() => api.setOrigins(id, origins), (r) => ({ ok: true, message: `Saved ${r.website.allowedOrigins.length} origin(s).` }), `/websites/${id}/security`)
 }
 
 // --- widget --------------------------------------------------------------------------------------------------------
 
-const widgetFormSchema = z.object({
-  assistantName: text(60).min(1, 'is required'),
-  welcomeMessage: text(300),
-  placeholder: text(100),
-  suggestedQuestions: z.string(),
-  language: z.string().trim().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/, 'a language tag such as en or fr-CA'),
-  theme: z.enum(['light', 'dark', 'auto']),
-  primaryColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'a colour such as #2f5bea'),
-  logoUrl: z.union([z.literal(''), z.string().trim().url().startsWith('https://', 'must be an https URL')]),
-  position: z.enum(['bottom-right', 'bottom-left', 'inline']),
-  showSources: checkbox,
-  feedback: checkbox,
-  poweredBy: checkbox,
-})
-
 export async function saveWidgetAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   if (!projectId.safeParse(id).success) return { error: 'Invalid website.' }
-  const raw = Object.fromEntries(Object.keys(widgetFormSchema.shape).map((k) => [k, ['showSources', 'feedback', 'poweredBy'].includes(k) ? fd.get(k) : field(fd, k)]))
-  const parsed = widgetFormSchema.safeParse(raw)
-  if (!parsed.success) return invalid(parsed.error)
-  const questions = parsed.data.suggestedQuestions
-    .split('\n')
-    .map((q) => q.trim())
-    .filter(Boolean)
-  if (questions.length > 6) return { error: 'At most 6 suggested questions.' }
-  const body = { ...parsed.data, suggestedQuestions: questions, logoUrl: parsed.data.logoUrl || null }
+  const { body, error } = parseWidget(fd)
+  if (!body) return { error }
   return run(() => api.setWidget(id, body), () => ({ ok: true, message: 'Widget settings saved. Sites pick them up on their next page load.' }), `/websites/${id}/integration`)
 }
 

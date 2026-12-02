@@ -41,6 +41,8 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
 const TONE: Record<string, string> = {
   active: 'good',
   verified: 'good',
+  invited: 'info',
+  disabled: 'warn',
   unverified: 'warn',
   indexed: 'good',
   completed: 'good',

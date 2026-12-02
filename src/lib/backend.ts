@@ -5,8 +5,8 @@ import { z } from 'zod'
 import { env } from './env'
 
 /**
- * Server-side client for the backend's platform admin API. Every response is validated against a schema: the
- * backend is a separate service, so its responses are a trust boundary too.
+ * Server-side client for the backend's admin API and client dashboard API. Every response is validated against a
+ * schema: the backend is a separate service, so its responses are a trust boundary too.
  */
 
 export const errorBodySchema = z.object({
@@ -33,7 +33,10 @@ export class BackendError extends Error {
 
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+  /** An administrator's Payload token (admin API). */
   token?: string | null
+  /** A client user's session token (client dashboard API, ADR-066). */
+  bearer?: string | null
   body?: unknown
   /** The visitor's IP, for the backend's per-IP sign-in limit. */
   forwardedFor?: string | null
@@ -42,6 +45,7 @@ type RequestOptions = {
 export async function backendFetch<S extends z.ZodType>(path: string, schema: S, opts: RequestOptions = {}): Promise<z.infer<S>> {
   const headers: Record<string, string> = { accept: 'application/json' }
   if (opts.token) headers.authorization = `JWT ${opts.token}`
+  if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`
   if (opts.body !== undefined) headers['content-type'] = 'application/json'
   if (opts.forwardedFor) headers['x-forwarded-for'] = opts.forwardedFor
 

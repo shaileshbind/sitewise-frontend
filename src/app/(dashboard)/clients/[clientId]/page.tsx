@@ -4,11 +4,20 @@ import { notFound } from 'next/navigation'
 
 import { CopyButton, SubmitButton } from '@/components/client'
 import { ActionForm, ClientForm, Field, Select } from '@/components/forms'
+import { InviteCard, SignInLinkCard, TeamTable } from '@/components/team'
 import { Badge, Card, DateTime, EmptyState, ErrorBox, ExternalLink, Num, PageHeader, Stat, Table } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 import { BackendError } from '@/lib/backend'
 
-import { clientStatusAction, deleteClientAction, restoreClientAction, updateClientAction } from '../../actions'
+import {
+  clientStatusAction,
+  clientUserLinkAction,
+  clientUserRowAction,
+  deleteClientAction,
+  inviteClientUserAction,
+  restoreClientAction,
+  updateClientAction,
+} from '../../actions'
 
 export const metadata: Metadata = { title: 'Client' }
 
@@ -27,9 +36,9 @@ const STATUS_HELP: Record<string, string> = {
 export default async function ClientPage({ params }: { params: Promise<{ clientId: string }> }) {
   const { clientId } = await params
   if (!UUID.test(clientId)) notFound()
-  let client, websites, plans
+  let client, websites, plans, users
   try {
-    ;[client, websites, plans] = await Promise.all([api.getClient(clientId), api.clientWebsites(clientId), api.plans(true)])
+    ;[client, websites, plans, users] = await Promise.all([api.getClient(clientId), api.clientWebsites(clientId), api.plans(true), api.clientUsers(clientId)])
   } catch (err) {
     if (err instanceof BackendError && err.status === 404) notFound()
     return <ErrorBox message={errorMessage(err)} />
@@ -116,6 +125,20 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
         )}
         {atLimit && !deleted ? <p className="muted small-text">The plan&apos;s website limit is reached. Change the plan or override the limit below to add more.</p> : null}
       </Card>
+
+      <Card title="Dashboard logins">
+        <p className="muted" style={{ marginTop: 0 }}>
+          People at this client sign in to their own dashboard at <code>/portal</code>: their websites, pages, analytics, keys, origins and widget. Owners also manage the team. Plan,
+          status, crawler and verification stay here.
+        </p>
+        <TeamTable users={users} row={clientUserRowAction.bind(null, clientId)} canManage={!deleted} />
+      </Card>
+      {!deleted ? (
+        <>
+          <InviteCard action={inviteClientUserAction.bind(null, clientId)} defaultRole={users.some((u) => u.role === 'owner') ? 'member' : 'owner'} />
+          <SignInLinkCard users={users} action={clientUserLinkAction.bind(null, clientId)} />
+        </>
+      ) : null}
 
       {deleted ? (
         <Card title="Restore">

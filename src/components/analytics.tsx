@@ -8,7 +8,12 @@ import type { BreakdownRow, DayFigures, Figures, KindRow } from '@/lib/schemas'
 /**
  * Analytics building blocks shared by the overview, client and website pages (server-rendered). Figures come from
  * the daily roll-ups, recomputed hourly; anything that includes our own token estimate is marked with "≈".
+ *
+ * `cost={false}` leaves out every cost figure: the client dashboard (ADR-066) shows usage, never the platform's
+ * own AI costs, and its data has none.
  */
+
+type CostOptional<T extends { costUsd: number }> = Omit<T, 'costUsd'> & { costUsd?: number }
 
 export const RANGES = [7, 30, 90] as const
 export type RangeDays = (typeof RANGES)[number]
@@ -39,7 +44,7 @@ function approx(estimated: number) {
   return estimated > 0 ? '≈ ' : ''
 }
 
-export function SummaryTiles({ totals }: { totals: Figures }) {
+export function SummaryTiles({ totals, cost = true }: { totals: CostOptional<Figures>; cost?: boolean }) {
   const s = totals.searches
   const t = totals.tokens
   const allTokens = t.input + t.output + t.estimatedInput
@@ -58,12 +63,14 @@ export function SummaryTiles({ totals }: { totals: Figures }) {
         value={`${approx(t.estimatedInput)}${formatValue(allTokens, 'count', true)}`}
         hint={t.estimatedInput ? `includes ≈ ${t.estimatedInput.toLocaleString('en')} estimated input tokens` : `${t.requests.toLocaleString('en')} provider calls`}
       />
-      <Stat label="Cost" value={`${approx(t.estimatedInput)}${formatValue(totals.costUsd, 'usd')}`} hint="From model prices; the AI_PRICE_* values where none is set" />
+      {cost ? (
+        <Stat label="Cost" value={`${approx(t.estimatedInput)}${formatValue(totals.costUsd ?? 0, 'usd')}`} hint="From model prices; the AI_PRICE_* values where none is set" />
+      ) : null}
     </section>
   )
 }
 
-export function AnalyticsCharts({ days, latency = true }: { days: DayFigures[]; latency?: boolean }) {
+export function AnalyticsCharts({ days, latency = true, cost = true }: { days: CostOptional<DayFigures>[]; latency?: boolean; cost?: boolean }) {
   const d = days.map((x) => x.day)
   return (
     <div className="charts">
@@ -91,14 +98,16 @@ export function AnalyticsCharts({ days, latency = true }: { days: DayFigures[]; 
           { key: 'output', label: 'Output', color: 3, values: days.map((x) => x.tokens.output) },
         ]}
       />
-      <ColumnChart
-        title="Cost (USD)"
-        description="per day"
-        days={d}
-        unit="usd"
-        emptyText={days.some((x) => x.tokens.input + x.tokens.output + x.tokens.estimatedInput > 0) ? '$0 every day: no model prices are set (Settings)' : undefined}
-        series={[{ key: 'cost', label: 'Cost', color: 1, values: days.map((x) => x.costUsd) }]}
-      />
+      {cost ? (
+        <ColumnChart
+          title="Cost (USD)"
+          description="per day"
+          days={d}
+          unit="usd"
+          emptyText={days.some((x) => x.tokens.input + x.tokens.output + x.tokens.estimatedInput > 0) ? '$0 every day: no model prices are set (Settings)' : undefined}
+          series={[{ key: 'cost', label: 'Cost', color: 1, values: days.map((x) => x.costUsd ?? 0) }]}
+        />
+      ) : null}
       {latency ? (
         <LineChart
           title="Latency"
@@ -115,7 +124,19 @@ export function AnalyticsCharts({ days, latency = true }: { days: DayFigures[]; 
   )
 }
 
-export function BreakdownTable({ rows, heading, href, empty }: { rows: BreakdownRow[]; heading: string; href?: (row: BreakdownRow) => string | null; empty: string }) {
+export function BreakdownTable<R extends CostOptional<BreakdownRow>>({
+  rows,
+  heading,
+  href,
+  empty,
+  cost = true,
+}: {
+  rows: R[]
+  heading: string
+  href?: (row: R) => string | null
+  empty: string
+  cost?: boolean
+}) {
   if (rows.length === 0) return <p className="muted">{empty}</p>
   return (
     <div className="table-wrap">
@@ -135,9 +156,11 @@ export function BreakdownTable({ rows, heading, href, empty }: { rows: Breakdown
             <th scope="col" className="num">
               Tokens
             </th>
-            <th scope="col" className="num">
-              Cost
-            </th>
+            {cost ? (
+              <th scope="col" className="num">
+                Cost
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -159,10 +182,12 @@ export function BreakdownTable({ rows, heading, href, empty }: { rows: Breakdown
                   {approx(r.tokens.estimatedInput)}
                   {tokens.toLocaleString('en')}
                 </td>
-                <td className="num">
-                  {approx(r.tokens.estimatedInput)}
-                  {formatValue(r.costUsd, 'usd')}
-                </td>
+                {cost ? (
+                  <td className="num">
+                    {approx(r.tokens.estimatedInput)}
+                    {formatValue(r.costUsd ?? 0, 'usd')}
+                  </td>
+                ) : null}
               </tr>
             )
           })}
@@ -172,7 +197,12 @@ export function BreakdownTable({ rows, heading, href, empty }: { rows: Breakdown
   )
 }
 
-const KIND: Record<string, string> = { embed_document: 'Indexing embeddings', embed_query: 'Question embeddings', generate: 'Answers' }
+const KIND: Record<string, string> = {
+  embed_document: 'Indexing embeddings',
+  embed_query: 'Question embeddings',
+  generate: 'Answers',
+  rewrite_query: 'Follow-up rewrites',
+}
 const VIA: Record<string, string> = {
   secret: 'secret key',
   publishable: 'publishable key',

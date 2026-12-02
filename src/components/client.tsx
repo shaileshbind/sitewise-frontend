@@ -156,3 +156,49 @@ export function MainNav() {
     </nav>
   )
 }
+
+/** The client dashboard's main navigation (ADR-066). */
+export function PortalNav() {
+  const pathname = usePathname()
+  const links = [
+    ['/portal', 'Overview'],
+    ['/portal/team', 'Team'],
+    ['/portal/account', 'Account'],
+  ] as const
+  return (
+    <nav className="mainnav" aria-label="Main">
+      {links.map(([href, label]) => {
+        const active = href === '/portal' ? pathname === '/portal' || pathname.startsWith('/portal/websites') : pathname.startsWith(href)
+        return (
+          <Link key={href} href={href} aria-current={active ? 'page' : undefined}>
+            {label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+export function PortalWebsiteTabs({ websiteId }: { websiteId: string }) {
+  const pathname = usePathname()
+  const base = `/portal/websites/${websiteId}`
+  const tabs = [
+    ['', 'Overview'],
+    ['/pages', 'Pages'],
+    ['/analytics', 'Analytics'],
+    ['/integration', 'Integration'],
+  ] as const
+  return (
+    <nav className="tabs" aria-label="Website sections">
+      {tabs.map(([path, label]) => {
+        const href = `${base}${path}`
+        const active = path === '' ? pathname === base : pathname.startsWith(href)
+        return (
+          <Link key={path} href={href} aria-current={active ? 'page' : undefined} className={active ? 'active' : undefined}>
+            {label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}

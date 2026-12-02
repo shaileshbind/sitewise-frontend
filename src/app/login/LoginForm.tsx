@@ -8,8 +8,9 @@ import { login, type LoginState } from '../actions'
 
 const initial: LoginState = { error: null }
 
-export function LoginForm() {
-  const [state, action, pending] = useActionState(login, initial)
+/** Also the client dashboard's sign-in form, with its own action (ADR-066). */
+export function LoginForm({ action: signIn = login }: { action?: (prev: LoginState, form: FormData) => Promise<LoginState> }) {
+  const [state, action, pending] = useActionState(signIn, initial)
   return (
     <form action={action} onSubmit={submitKeepingValues(action)} noValidate>
       {state.error ? (

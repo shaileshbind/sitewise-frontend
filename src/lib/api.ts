@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { requireAdmin } from './auth'
 import { BackendError, backendFetch } from './backend'
+import { clientUserSchema, issuedLinkSchema } from './portal/schemas'
 import * as s from './schemas'
 
 /**
@@ -56,6 +57,12 @@ export const api = {
     call('POST', `${c(id)}/status`, z.object({ client: s.clientSchema }), { status, ...(reason ? { reason } : {}) }),
   deleteClient: (id: string, body: { confirmName: string; graceDays: number }) => call('POST', `${c(id)}/delete`, z.object({ client: s.clientSchema }), body),
   restoreClient: (id: string) => call('POST', `${c(id)}/restore`, z.object({ client: s.clientSchema })),
+  // A client's dashboard logins (ADR-066)
+  clientUsers: (id: string) => call('GET', `${c(id)}/users`, z.object({ items: z.array(clientUserSchema) })).then((r) => r.items),
+  inviteClientUser: (id: string, body: { email: string; name?: string; role: 'owner' | 'member' }) => call('POST', `${c(id)}/users`, issuedLinkSchema, body),
+  clientUserLink: (userId: string) => call('POST', `/api/admin/v1/client-users/${encodeURIComponent(userId)}/link`, issuedLinkSchema, {}),
+  clientUserAction: (userId: string, action: 'role' | 'enable' | 'disable' | 'remove' | 'end-sessions', body: unknown = {}) =>
+    call('POST', `/api/admin/v1/client-users/${encodeURIComponent(userId)}/${action}`, z.unknown(), body),
   clientWebsites: (id: string) => call('GET', `${c(id)}/websites`, z.object({ items: z.array(s.websiteSchema), total: z.number() })).then((r) => r.items),
   createWebsite: (clientId: string, body: unknown) =>
     call('POST', `${c(clientId)}/websites`, z.object({ website: s.websiteSchema, credential: s.credentialSchema, secret: z.string(), verification: s.verificationSchema }), body),

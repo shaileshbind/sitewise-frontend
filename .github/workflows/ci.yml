@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    env:
+      BACKEND_URL: http://localhost:3003
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - name: No server-side values in browser bundles
+        run: |
+          if grep -rlE "BACKEND_URL|rag_admin_session|rag_client_session|rag_cs_|GEMINI_|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|RAG_MASTER_SECRET|RAG_ENCRYPTION_KEY" .next/static; then
+            echo "Server-only values found in client bundles" && exit 1
+          fi
+      - run: npm audit --audit-level=high --omit=dev
+
+  # The dashboard in a real browser against a real backend (checked out from sitewise-backend) and an empty database.
+  # No AI provider is called: there are no AWS credentials, GEMINI_API_KEY is a placeholder, and no worker runs. The
+  # demo seed isn't run (it prints API keys), so the playground test skips. Secrets and the admin password are generated
+  # per run and masked; Playwright traces (which record typed values) are not uploaded.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://rag_app:rag_app@localhost:5432/rag_ai_search
+      GEMINI_API_KEY: ci-placeholder-no-ai
+      BACKEND_URL: http://localhost:3003
+      E2E_ADMIN_EMAIL: e2e-admin@ci.example
+    steps:
+      # Side by side, as in development: frontend/ and backend/ (each repo's tsconfig only sees its own files).
+      - uses: actions/checkout@v4
+        with:
+          path: frontend
+      - uses: actions/checkout@v4
+        with:
+          repository: shaileshbind/sitewise-backend
+          path: backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - name: Throwaway secrets for this run
+        run: |
+          gen() { echo "::add-mask::$2"; echo "$1=$2" >> "$GITHUB_ENV"; }
+          gen PAYLOAD_SECRET "$(openssl rand -hex 32)"
+          gen RAG_MASTER_SECRET "$(openssl rand -base64 32)"
+          gen RAG_ENCRYPTION_KEY "v1:$(openssl rand -base64 32)"
+          gen E2E_ADMIN_PASSWORD "$(openssl rand -base64 24)"
+      - name: App role, databases and pgvector (same script as the backend's docker-compose)
+        run: psql postgres://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 -f backend/docker/postgres/init.sql
+      - name: Backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run migrate
+          npm run build
+          nohup npm run start > ../backend.log 2>&1 &
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3003/api/ready
+      - name: First admin (Payload refuses this once any user exists)
+        run: |
+          node -e 'process.stdout.write(JSON.stringify({ email: process.env.E2E_ADMIN_EMAIL, password: process.env.E2E_ADMIN_PASSWORD }))' \
+            | curl -fsS -o /dev/null -H 'content-type: application/json' --data-binary @- http://localhost:3003/api/users/first-register
+      - name: Dashboard
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          nohup npm run start > ../frontend.log 2>&1 &
+          curl -fsS -o /dev/null --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3001/login
+      - name: Browser tests
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Server logs
+        if: failure()
+        run: tail -n 100 backend.log frontend.log
+
+  # The gitleaks CLI (MIT) scans the full history, pinned and checked against the release's published SHA-256.
+  secrets:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+      - name: Scan the git history
+        run: $RUNNER_TEMP/gitleaks git --redact --verbose --exit-code 1 .

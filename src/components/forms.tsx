@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useId } from 'react'
+import { useRouter } from 'next/navigation'
+import { useActionState, useEffect, useId } from 'react'
 
 import type { ActionState, PlaygroundState } from '@/app/(dashboard)/actions'
 import type { Client, Plan } from '@/lib/schemas'
@@ -24,6 +25,7 @@ export function ActionForm({
   confirm,
   className,
   successExtra,
+  redirectOnSuccess,
 }: {
   action: Action
   submitLabel: string
@@ -33,8 +35,15 @@ export function ActionForm({
   confirm?: string
   className?: string
   successExtra?: (s: ActionState) => React.ReactNode
+  /** After a successful submit, keep the button disabled (no second submit) and go to this path. */
+  redirectOnSuccess?: string
 }) {
   const [state, formAction, pending] = useActionState(action, {})
+  const router = useRouter()
+  const redirecting = !!(state.ok && redirectOnSuccess)
+  useEffect(() => {
+    if (redirecting) router.replace(redirectOnSuccess!)
+  }, [redirecting, redirectOnSuccess, router])
   return (
     <form action={formAction} onSubmit={submitKeepingValues(formAction)} className={className} noValidate>
       {state.error ? (
@@ -50,7 +59,7 @@ export function ActionForm({
       ) : null}
       {state.ok && successExtra ? successExtra(state) : null}
       {children}
-      <SubmitButton className={danger ? 'danger' : undefined} pendingLabel={pendingLabel} confirm={confirm} pending={pending}>
+      <SubmitButton className={danger ? 'danger' : undefined} pendingLabel={redirecting ? 'Redirecting…' : pendingLabel} confirm={confirm} pending={pending || redirecting}>
         {submitLabel}
       </SubmitButton>
     </form>
@@ -166,12 +175,25 @@ export function NewWebsiteForm({ action }: { action: Action }) {
 type ClientValues = Partial<Client>
 
 /** Client details, plan and plan overrides. Empty override fields mean "use the plan's value". */
-export function ClientForm({ action, plans, client, submitLabel }: { action: Action; plans: Plan[]; client?: ClientValues; submitLabel: string }) {
+export function ClientForm({
+  action,
+  plans,
+  client,
+  submitLabel,
+  redirectOnSuccess,
+}: {
+  action: Action
+  plans: Plan[]
+  client?: ClientValues
+  submitLabel: string
+  redirectOnSuccess?: string
+}) {
   const o = client?.overrides
   return (
     <ActionForm
       action={action}
       submitLabel={submitLabel}
+      redirectOnSuccess={redirectOnSuccess}
       successExtra={(s) =>
         s.clientId ? (
           <p>

@@ -59,7 +59,8 @@ test.describe('a client and its website from creation to deletion', () => {
     await page.getByLabel('Name', { exact: true }).fill(clientName)
     await page.getByLabel('Plan').selectOption({ label: 'Growth' })
     await page.getByRole('button', { name: 'Create client' }).click()
-    await page.getByRole('link', { name: 'Open the client →' }).click()
+    await expect(page).toHaveURL(/\/clients\/?$/)
+    await page.getByRole('link', { name: clientName }).click()
     await expect(page.getByRole('heading', { name: clientName })).toBeVisible()
     await expect(page.getByText('Pending: websites can be crawled')).toBeVisible()
     ownerPath = new URL(page.url()).pathname

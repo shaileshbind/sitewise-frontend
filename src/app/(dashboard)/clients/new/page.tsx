@@ -24,7 +24,7 @@ export default async function NewClientPage() {
           A new client starts as <strong>pending</strong>: you can add and crawl its websites and try them in the playground, but public search starts only when you
           activate it.
         </p>
-        <ClientForm action={createClientAction} plans={plans} submitLabel="Create client" />
+        <ClientForm action={createClientAction} plans={plans} submitLabel="Create client" redirectOnSuccess="/clients" />
       </Card>
     </>
   )

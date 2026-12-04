@@ -53,7 +53,8 @@ test('an administrator creates a client with a website and invites its owner', a
   await page.goto('/clients/new')
   await page.getByLabel('Name', { exact: true }).fill(clientName)
   await page.getByRole('button', { name: 'Create client' }).click()
-  await page.getByRole('link', { name: 'Open the client →' }).click()
+  await expect(page).toHaveURL(/\/clients\/?$/)
+  await page.getByRole('link', { name: clientName }).click()
   await expect(page.getByRole('heading', { name: clientName })).toBeVisible()
   clientPath = new URL(page.url()).pathname
 
